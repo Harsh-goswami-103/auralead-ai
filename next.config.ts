@@ -23,6 +23,7 @@ const publicQuoteHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  experimental: { agentUpgrade: 'security' },
   poweredByHeader: false,
   // The E2E harness (tests/e2e/support, T09) builds the LIVE variant into a second dir so the
   // DEMO and LIVE bundles can be served side by side (ADR-50). Unset: the default .next.
