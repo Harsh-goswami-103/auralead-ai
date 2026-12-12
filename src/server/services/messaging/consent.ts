@@ -36,6 +36,7 @@ import type { ContactConfirmedVia } from '@/lib/domain/lead-gen';
 import { DomainRuleError, NotFoundError, PermissionDeniedError, ValidationError } from '@/lib/errors';
 import { B2bAttestationBody, ManualConsentBody } from '@/lib/schemas/consent';
 import { noticeNamesBusiness } from '@/lib/schemas/reach-out';
+import { assertNotHandedOver } from '@/server/services/leads/handoff-guard';
 import type { ConsentMapping } from '@/lib/schemas/ingest';
 import { isOwnDataSource, parseFileImportExternalId } from '@/lib/schemas/lead-import';
 import type { AppCtx } from '@/server/auth/context';
@@ -284,6 +285,7 @@ export async function grantManualConsent(ctx: AppCtx, raw: unknown, deps: Suppre
 
   const { value, journal } = await runSuppressionTx(ctx, deps, async (tx, batch) => {
     const lead = await loadLeadContact(tx, workspaceId, input.leadId);
+    await assertNotHandedOver(tx, ctx, input.leadId);
     if (whatsAppOptIn) await assertOptInNotice(tx, workspaceId, input);
     const key = leadContactKey(deps.contactKeyPepper, input.channel, lead);
     if (key === null) throw rule('NO_CONTACT_FOR_CHANNEL', `This lead has no ${input.channel === 'WHATSAPP' ? 'WhatsApp number' : 'email address'}.`);

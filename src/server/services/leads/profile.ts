@@ -157,6 +157,6 @@ export async function loadLeadProfile(ctx: AppCtx, leadId: string, deps: LeadPro
             attributions: placeResult && !lead.simulated ? attributionList(placeResult.attributions) : [],
             canConfirm: hasCapability(ctx, 'leads.write') && lead.mergedIntoLeadId === null,
           },
-    permissions: { canMoveStage: hasCapability(ctx, 'leads.write') && lead.mergedIntoLeadId === null },
+    permissions: { canMoveStage: hasCapability(ctx, 'leads.write') && lead.mergedIntoLeadId === null, canRecordConsent: hasCapability(ctx, 'leads.write') && lead.mergedIntoLeadId === null && !(ctx.actor?.role === 'EMPLOYEE' && lead.handedOverAt) },
   };
 }

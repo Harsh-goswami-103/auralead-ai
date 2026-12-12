@@ -334,5 +334,6 @@ export type LeadProfileDto = {
     attributions: Array<{ provider: string; providerUri: string | null }>;
     canConfirm: boolean;
   } | null;
-  permissions: { canMoveStage: boolean };
+  /** canRecordConsent: leads.write, which POST /api/app/consent/grants needs (ADR-137). */
+  permissions: { canMoveStage: boolean; canRecordConsent: boolean };
 };

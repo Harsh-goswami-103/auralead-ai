@@ -216,6 +216,9 @@ Known limits (also in `/docs/limitations`):
 - **Wording.** The stale 'templates come only from WhatsApp Manager' strings were reworded (ADR-136) and `tests/unit/presentation/wording.test.ts` forbids them. The integration center still reports every DOCUMENT header as `documentHeader: true` (nothing renders it today).
 - **DEMO.** `npm run db:seed` leaves a seeded database alone, so a database seeded before the pack needs `npm run db:reset` once; `npm run demo:refresh` also moves the rows a rehearsal created. The Places leads of the seeded workspace keep the 30-day rule.
 - **Backups.** `db:backup` does not include the storage folder: brochures (`media/`), lead exports and quotation PDFs are copied by hand; a restored database without its brochure files reports `MEDIA_MISSING` at submit and at send.
+## Record opt-in screen (owner request, 2026-10-28; ADR-137)
+
+- Lead pages (operator console and client panel) have a "Record opt-in" dialog under the consent chips that posts to the existing `POST /api/app/consent/grants`. It is how a Google Maps lead with real opt-in evidence becomes eligible for its AI-drafted message in the approval queue.
 
 ## Unresolved / carried forward
 
