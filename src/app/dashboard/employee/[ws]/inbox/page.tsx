@@ -30,7 +30,13 @@ import { readOrNull, workspacePage } from '../integrations/_lib/workspace-page';
 export const metadata: Metadata = { title: 'Inbox' };
 export const dynamic = 'force-dynamic';
 
-export default async function EmployeeInboxPage({ params, searchParams }: { params: Promise<{ ws: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function EmployeeInboxPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ ws: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { ws } = await params;
   const page = await workspacePage(ws);
   const filter = inboxFilterOf((await searchParams).filter);
@@ -48,7 +54,18 @@ export default async function EmployeeInboxPage({ params, searchParams }: { para
         eyebrow={name}
         title="Inbox"
         description="WhatsApp and email threads with this workspace's leads. Every reply is checked for consent, opt-outs and the 24-hour window when it is sent."
-        actions={autoSend ? <AutoSendToggle enabled={autoSend.enabled} canManage={hasCapability(page.ctx, 'automation.manage')} workspaceName={name} workspaceSlug={ws} /> : undefined}
+        actions={
+          autoSend ? (
+            <AutoSendToggle
+              limits={autoSend.limits}
+              timezone={autoSend.timezone}
+              enabled={autoSend.enabled}
+              canManage={hasCapability(page.ctx, 'automation.manage')}
+              workspaceName={name}
+              workspaceSlug={ws}
+            />
+          ) : undefined
+        }
       />
       <WorkspaceSectionNav slug={ws} workspaceName={name} />
       {list === null ? (

@@ -15,6 +15,8 @@
  * "As of" line, the KPI tiles beside the decorative Aura tile from 1440px (aria-hidden, no data),
  * then "Needs you" and the funnel beside the activity feed. Every grid column has a zero minimum.
  */
+import { ReviewWork } from '@/components/approvals/ReviewWork';
+import { listReviewWork, recentContactMatches } from '@/server/services/leads/review-work';
 import { listDraftExceptions } from '@/server/services/pipeline/review';
 import { DraftExceptions } from '@/components/approvals/DraftExceptions';
 import type { Metadata } from 'next';
@@ -75,6 +77,7 @@ export default async function UserHomePage() {
   const { workspace, kpis } = cc;
   const tz = workspace.timezone;
   const exceptions = hasCapability(page.ctx, 'leads.read') ? await listDraftExceptions(page.ctx) : null;
+  const [work, matches] = exceptions ? await Promise.all([listReviewWork(page.ctx), recentContactMatches(page.ctx)]) : [[], []];
   const canQuote = hasCapability(page.ctx, 'quotes.edit');
 
   return (
@@ -171,6 +174,21 @@ export default async function UserHomePage() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-6">
+          {matches.length > 0 && (
+            <section className="min-w-0 rounded-xl border border-border-subtle bg-bg-1 p-4">
+              <h2 className="font-semibold text-fg-1">New records for existing leads</h2>
+              <p className="mt-1 text-sm text-fg-2">Latest 10 matches from the past week. Check the source for a new enquiry. No introduction was repeated.</p>
+              <ul className="mt-2 divide-y divide-border-subtle">
+                {matches.map(row => row.lead && (
+                  <li key={row.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                    <Link className="min-w-0 break-words font-medium underline" href={'/dashboard/user/leads/' + row.lead.id}>{row.lead.displayName || 'Open lead'}</Link>
+                    <span className="text-fg-2">{row.source.toLowerCase().replaceAll('_', ' ')} · {formatDateTime(row.receivedAt, tz)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <ReviewWork items={work} workspaceName={workspace.name} timezone={tz} />
           {exceptions && <DraftExceptions data={exceptions} leadPath="/dashboard/user/leads" />}
           <SectionCard accent title={<ChipTitle icon={<BellRing aria-hidden="true" />} hue="zest">{CLIENT_METRICS.needsYou.label}</ChipTitle>} meta="Counted from the stored records; each line says what it counts.">
             {cc.needsYou.ok ? <NeedsYouList items={cc.needsYou.value} /> : <WidgetError what="This list" reference={cc.needsYou.reference} />}

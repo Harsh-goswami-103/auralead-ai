@@ -737,6 +737,8 @@ model ImportBatch {
 }
 
 model MergeReview {
+  assignedTo       String?
+  workVersion      Int               @default(0)
   id               String            @id @default(cuid(2))
   workspaceId      String
   sourceRecordId   String
@@ -1243,6 +1245,8 @@ model DispatchAttempt {
 }
 
 model CallRequest {
+  assignedTo     String?
+  workVersion    Int               @default(0)
   id             String            @id @default(cuid(2))
   workspaceId    String
   leadId         String
