@@ -46,4 +46,4 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Build both app modes and worker, exercise critical journeys
-        run: npm run test:e2e -- --project=w1440 'smoke/shell|slice/|approvals/|inbox/|quotes/|employee/pipeline-editor|employee/simulations'
+        run: npm run test:e2e -- --project=w1440 'smoke/shell|slice/|approvals/|inbox/|quotes/|employee/pipeline-editor|employee/simulations|admin/|user/|public/|docs/|security/'
