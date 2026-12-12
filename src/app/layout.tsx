@@ -6,15 +6,13 @@
  * every route through the build-time gate (P19); a LIVE build ships none of it.
  */
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono, Manrope } from 'next/font/google';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/manrope';
+import '@fontsource-variable/jetbrains-mono';
 import type { ReactNode } from 'react';
 import { DemoRoleSwitcher } from '@/components/patterns/DemoChrome';
 import { Providers } from '@/components/patterns/Providers';
 import './globals.css';
-
-const inter = Inter({ subsets: ['latin', 'latin-ext'], display: 'swap', variable: '--font-inter' });
-const manrope = Manrope({ subsets: ['latin', 'latin-ext'], display: 'swap', weight: ['600', '700', '800'], variable: '--font-manrope' });
-const jetbrainsMono = JetBrains_Mono({ subsets: ['latin', 'latin-ext'], display: 'swap', variable: '--font-jetbrains-mono' });
 
 // The nonce CSP (src/proxy.ts, ADR-69) needs a per-request render of every HTML page, including the
 // not-found page an unknown URL gets: a prerendered page cannot carry the nonce and its scripts would be blocked.
@@ -34,7 +32,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en-IN" className={`dark ${inter.variable} ${manrope.variable} ${jetbrainsMono.variable}`}>
+    <html lang="en-IN" className="dark">
       <body className="min-h-dvh bg-bg-0 font-sans text-fg-1 antialiased">
         <Providers>
           {children}

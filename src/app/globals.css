@@ -23,6 +23,12 @@
 /* Panels are dark only; html carries class="dark". The ui primitives use no dark: variants. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --font-inter: 'Inter Variable';
+  --font-manrope: 'Manrope Variable';
+  --font-jetbrains-mono: 'JetBrains Mono Variable';
+}
+
 @theme {
   /* Type scale 06-design §11.7 (px size / line height). */
   --text-xs: 12px;

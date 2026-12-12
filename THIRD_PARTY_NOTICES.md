@@ -52,7 +52,7 @@ repository, and none may be added: their terms forbid redistributing or porting 
 
 ## 4. Fonts
 
-Loaded through `next/font/google` and self-hosted with the build. All three are licensed under the
+Bundled locally from the pinned Fontsource variable font packages. All three are licensed under the
 [SIL Open Font License 1.1](https://openfontlicense.org), which allows bundling and embedding; the
 fonts are not sold on their own.
 
