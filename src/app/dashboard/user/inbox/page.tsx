@@ -51,7 +51,15 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         eyebrow="Inbox"
         title="Conversations"
         description="WhatsApp and email threads with your leads. Replies are checked for consent, opt-outs and the 24-hour window when they are sent."
-        actions={<AutoSendToggle enabled={autoSend.enabled} canManage={hasCapability(page.ctx, 'automation.manage')} workspaceName={autoSend.workspaceName} />}
+        actions={
+          <AutoSendToggle
+            limits={autoSend.limits}
+            timezone={autoSend.timezone}
+            enabled={autoSend.enabled}
+            canManage={hasCapability(page.ctx, 'automation.manage')}
+            workspaceName={autoSend.workspaceName}
+          />
+        }
       />
 
       <InboxFilter current={filter} counts={list.counts} />

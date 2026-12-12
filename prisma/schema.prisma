@@ -737,6 +737,8 @@ model ImportBatch {
 }
 
 model MergeReview {
+  assignedTo       String?
+  workVersion      Int               @default(0)
   id               String            @id @default(cuid(2))
   workspaceId      String
   sourceRecordId   String
@@ -1231,6 +1233,10 @@ model DispatchAttempt {
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 
+  /// Reserved in the same transaction that moves a queued attempt to SENDING.
+  dispatchStartedAt DateTime?
+
+  @@index([workspaceId, channel, dispatchStartedAt])
   @@unique([messageId, attemptNo])
   /// providerMessageId UNIQUE per provider namespace (plan §4.4); NULLs are distinct.
   @@unique([channel, providerMessageId])
@@ -1239,6 +1245,8 @@ model DispatchAttempt {
 }
 
 model CallRequest {
+  assignedTo     String?
+  workVersion    Int               @default(0)
   id             String            @id @default(cuid(2))
   workspaceId    String
   leadId         String

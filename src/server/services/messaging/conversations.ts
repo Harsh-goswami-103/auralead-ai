@@ -60,6 +60,7 @@
  * No cap is enforced on it; it is shown, not hardcoded.
  */
 import type { Conversation, ConversationAiMode, Prisma } from '@/generated/prisma/client';
+import type { DailyLimits } from '@/lib/schemas/inbox';
 import { ConflictError, DomainRuleError, NotFoundError } from '@/lib/errors';
 import { idempotencyKey } from '@/lib/ids';
 import type { AppCtx } from '@/server/auth/context';
@@ -142,14 +143,36 @@ export async function getConversationMode(ctx: AppCtx, input: { conversationId: 
 }
 
 /** The workspace's "Automatic sending" setting (ADR-121) and its name, for the inbox header. */
-export async function getWorkspaceAutoSend(ctx: AppCtx): Promise<{ enabled: boolean; workspaceName: string }> {
+export async function getWorkspaceAutoSend(ctx: AppCtx): Promise<{ enabled: boolean; workspaceName: string; limits: DailyLimits; timezone: string }> {
   requireCapability(ctx, 'leads.read');
   const workspaceId = requireWorkspace(ctx);
   const [workspace, settings] = await Promise.all([
-    ctx.db.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { name: true } }),
-    ctx.db.workspaceSettings.findFirst({ select: { autoSendEnabled: true } }),
+    ctx.db.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { name: true, timezone: true } }),
+    ctx.db.workspaceSettings.findFirst({ select: { autoSendEnabled: true, internalWaDailyCap: true, internalEmailDailyCap: true } }),
   ]);
-  return { enabled: settings?.autoSendEnabled ?? false, workspaceName: workspace.name };
+  return {
+    enabled: settings?.autoSendEnabled ?? false,
+    workspaceName: workspace.name,
+    timezone: workspace.timezone,
+    limits: { whatsapp: settings?.internalWaDailyCap ?? null, email: settings?.internalEmailDailyCap ?? null },
+  };
+}
+
+export async function setDailyLimits(ctx: AppCtx, { limits, expected }: { limits: DailyLimits; expected: DailyLimits }) {
+  requireCapability(ctx, 'automation.manage');
+  const workspaceId = requireWorkspace(ctx);
+  return withTx(ctx.db, async (tx) => {
+    const current = await tx.workspaceSettings.findFirst({ select: { internalWaDailyCap: true, internalEmailDailyCap: true } });
+    if (!current) throw new NotFoundError();
+    if (current.internalWaDailyCap === limits.whatsapp && current.internalEmailDailyCap === limits.email) return { changed: false, limits };
+    const result = await tx.workspaceSettings.updateMany({
+      where: { workspaceId, internalWaDailyCap: expected.whatsapp, internalEmailDailyCap: expected.email },
+      data: { internalWaDailyCap: limits.whatsapp, internalEmailDailyCap: limits.email, updatedBy: ctx.actor?.userId ?? `system:${ctx.kind}` },
+    });
+    if (result.count !== 1) throw new ConflictError({ message: 'Daily limits changed', userMessage: 'Another user changed the limits. Refresh before editing.' });
+    await recordAudit(tx, ctx, { action: 'workspace.daily_limits', targetType: 'Workspace', targetId: workspaceId, summary: { previous: expected, limits } });
+    return { changed: true, limits };
+  });
 }
 
 // ---- Mode changes ------------------------------------------------------------------------------------
@@ -192,7 +215,11 @@ export async function setConversationAiMode(ctx: AppCtx, input: { conversationId
         throw new DomainRuleError({ code: 'AUTO_SEND_OFF', userMessage: 'Turn on automatic sending for this workspace before setting a conversation to Auto.' });
       }
     }
-    return { data: { aiMode: input.aiMode, escalatedAt: null }, action: 'conversation.ai_mode', summary: (next) => ({ from: conversation.aiMode, to: input.aiMode, modeVersion: next }) };
+    return {
+      data: { aiMode: input.aiMode, escalatedAt: null },
+      action: 'conversation.ai_mode',
+      summary: (next) => ({ from: conversation.aiMode, to: input.aiMode, modeVersion: next }),
+    };
   });
 }
 
@@ -208,7 +235,9 @@ export async function takeOverConversation(ctx: AppCtx, input: { conversationId:
 export async function resumeConversationAi(ctx: AppCtx, input: { conversationId: string; expectedModeVersion?: number }): Promise<ModeChangeResult> {
   requireCapability(ctx, 'leads.write');
   return changeMode(ctx, input, async (conversation) =>
-    conversation.humanTakeover ? { data: { humanTakeover: false, escalatedAt: null }, action: 'conversation.resume', summary: (next) => ({ aiMode: conversation.aiMode, modeVersion: next }) } : null,
+    conversation.humanTakeover
+      ? { data: { humanTakeover: false, escalatedAt: null }, action: 'conversation.resume', summary: (next) => ({ aiMode: conversation.aiMode, modeVersion: next }) }
+      : null,
   );
 }
 
@@ -221,7 +250,12 @@ export async function setWorkspaceAutoSend(ctx: AppCtx, input: { enabled: boolea
     if (!settings) throw new NotFoundError();
     if (settings.autoSendEnabled === input.enabled) return { enabled: input.enabled, changed: false };
     await tx.workspaceSettings.updateMany({ where: { workspaceId }, data: { autoSendEnabled: input.enabled, updatedBy: ctx.actor?.userId ?? `system:${ctx.kind}` } });
-    await recordAudit(tx, ctx, { action: 'workspace.auto_send', targetType: 'Workspace', targetId: workspaceId, summary: { enabled: input.enabled, previous: settings.autoSendEnabled } });
+    await recordAudit(tx, ctx, {
+      action: 'workspace.auto_send',
+      targetType: 'Workspace',
+      targetId: workspaceId,
+      summary: { enabled: input.enabled, previous: settings.autoSendEnabled },
+    });
     return { enabled: input.enabled, changed: true };
   });
 }
@@ -277,7 +311,10 @@ async function cancelStaleReplies(tx: ScopedTx, ctx: AppCtx, input: AfterInbound
   const attempts = await tx.dispatchAttempt.findMany({ where: { messageId: { in: stale.map((m) => m.id) }, state: 'QUEUED' }, select: { id: true, jobId: true, messageId: true } });
   if (attempts.length === 0) return 0;
   const now = ctx.clock.now();
-  await tx.dispatchAttempt.updateMany({ where: { id: { in: attempts.map((a) => a.id) }, state: 'QUEUED' }, data: { state: 'CANCELLED', reasonCode: 'NEWER_INBOUND', updatedAt: now } });
+  await tx.dispatchAttempt.updateMany({
+    where: { id: { in: attempts.map((a) => a.id) }, state: 'QUEUED' },
+    data: { state: 'CANCELLED', reasonCode: 'NEWER_INBOUND', updatedAt: now },
+  });
   const jobIds = [...new Set(attempts.map((a) => a.jobId))];
   await tx.job.updateMany({ where: { id: { in: jobIds }, status: 'QUEUED' }, data: { status: 'CANCELLED', finishedAt: now, updatedAt: now } });
   // A job already claimed (held before its preflight) finds its attempt CANCELLED and stops there.
@@ -323,7 +360,10 @@ type ReplyState = { conversation: Conversation; inbound: { id: string; body: str
 async function loadReplyState(db: Db, ctx: AppCtx, input: ReplyJobInput): Promise<{ ok: true; state: ReplyState } | { ok: false; stop: ReplyStop }> {
   const conversation = await db.conversation.findFirst({ where: { id: input.conversationId } });
   const inbound = conversation
-    ? await db.message.findFirst({ where: { id: input.inboundMessageId, conversationId: conversation.id, direction: 'IN' }, select: { id: true, body: true, simulated: true, createdAt: true } })
+    ? await db.message.findFirst({
+        where: { id: input.inboundMessageId, conversationId: conversation.id, direction: 'IN' },
+        select: { id: true, body: true, simulated: true, createdAt: true },
+      })
     : null;
   if (!conversation || !inbound) return { ok: false, stop: { outcome: { status: 'NOT_FOUND' } } };
   // Inbound replies arrive on WhatsApp only (email has no inbound path: EMAIL_PROVIDER_CAPABILITIES).
@@ -334,9 +374,13 @@ async function loadReplyState(db: Db, ctx: AppCtx, input: ReplyJobInput): Promis
   });
   if (existing) return { ok: false, stop: { outcome: { status: 'ALREADY_REPLIED', messageId: existing.id } } };
   // A newer inbound arrived after this job was queued: its own job answers instead (never a stale reply).
-  if (conversation.lastInboundMessageId !== inbound.id) return { ok: false, stop: { outcome: { status: 'SUPERSEDED' }, audit: { action: 'reply.superseded', reason: 'NEWER_INBOUND' } } };
+  if (conversation.lastInboundMessageId !== inbound.id)
+    return { ok: false, stop: { outcome: { status: 'SUPERSEDED' }, audit: { action: 'reply.superseded', reason: 'NEWER_INBOUND' } } };
   if (conversation.humanTakeover || conversation.aiMode === 'OFF') {
-    return { ok: false, stop: { outcome: { status: 'NOT_GENERATED' }, audit: { action: 'reply.not_generated', reason: conversation.humanTakeover ? 'HUMAN_TAKEOVER' : 'AI_OFF' } } };
+    return {
+      ok: false,
+      stop: { outcome: { status: 'NOT_GENERATED' }, audit: { action: 'reply.not_generated', reason: conversation.humanTakeover ? 'HUMAN_TAKEOVER' : 'AI_OFF' } },
+    };
   }
   const lead = await db.lead.findFirst({ where: { id: conversation.leadId }, select: { handedOverAt: true } });
   if (lead?.handedOverAt) return { ok: false, stop: { outcome: { status: 'NOT_GENERATED' }, audit: { action: 'reply.not_generated', reason: 'HANDED_OVER' } } };
@@ -411,7 +455,11 @@ export async function prepareAutoReply(ctx: AppCtx, input: ReplyJobInput, deps: 
   if (!check.eligible && !check.deferrable && blocking.length > 0) return { kind: 'DECIDED', reply: GUARD_ONLY(guard), modelCalled: false };
 
   const history = await loadHistory(ctx.db, conversation.id, inbound);
-  const generation = await generateConversationReply(ctx, { facts, history, finalAttempt: opts.finalAttempt }, { ai: deps.ai ?? { keyRing: null }, ...(deps.selectAi ? { selectAi: deps.selectAi } : {}) });
+  const generation = await generateConversationReply(
+    ctx,
+    { facts, history, finalAttempt: opts.finalAttempt },
+    { ai: deps.ai ?? { keyRing: null }, ...(deps.selectAi ? { selectAi: deps.selectAi } : {}) },
+  );
   return { kind: 'DECIDED', reply: decideFromModel(guard, generation), modelCalled: generation.kind !== 'NOT_CONFIGURED' };
 }
 
@@ -453,7 +501,14 @@ async function firstAutomatedReplyOfWindow(tx: Db, conversation: Conversation): 
   if (conversation.lastInboundProviderAt === null) return true;
   const opened = await windowOpenedAt(tx, conversation.id, conversation.lastInboundProviderAt);
   const earlier = await tx.message.findFirst({
-    where: { conversationId: conversation.id, direction: 'OUT', initiatedBy: REPLY_INITIATOR, sendIntent: 'AUTOMATED', status: { notIn: ['DRAFT', 'NOT_SENT', 'FAILED'] }, createdAt: { gte: opened } },
+    where: {
+      conversationId: conversation.id,
+      direction: 'OUT',
+      initiatedBy: REPLY_INITIATOR,
+      sendIntent: 'AUTOMATED',
+      status: { notIn: ['DRAFT', 'NOT_SENT', 'FAILED'] },
+      createdAt: { gte: opened },
+    },
     select: { id: true },
   });
   return earlier === null;
@@ -501,7 +556,13 @@ export async function commitAutoReply(tx: ScopedTx, ctx: AppCtx, input: ReplyJob
     modeVersion = await escalate(tx, ctx, state, { intent: decision.intent, reason: 'REPLY_CAP', staysAuto: false }, inbound.id);
     mode = 'DRAFT';
   } else if (decision.escalate) {
-    modeVersion = await escalate(tx, ctx, state, { intent: decision.intent, reason: decision.escalationReason ?? decision.intent, staysAuto: STAYS_AUTO.has(decision.intent) }, inbound.id);
+    modeVersion = await escalate(
+      tx,
+      ctx,
+      state,
+      { intent: decision.intent, reason: decision.escalationReason ?? decision.intent, staysAuto: STAYS_AUTO.has(decision.intent) },
+      inbound.id,
+    );
   }
   if (decision.action === 'NONE' || decision.text === null) return { status: 'NO_REPLY', decision };
 
@@ -535,7 +596,10 @@ export async function commitAutoReply(tx: ScopedTx, ctx: AppCtx, input: ReplyJob
       return { status: 'SKIPPED', decision, reasons: automated.reasons };
     }
     // Automation is blocked (auto-send off, quality RED, ...): a person can still approve the reply.
-    const messageId = await draftForApproval(tx, ctx, { conversationId: conversation.id, inboundMessageId: inbound.id, text: decision.text, generatorLabel }, [...flags, `auto_blocked:${blocking[0]!}`]);
+    const messageId = await draftForApproval(tx, ctx, { conversationId: conversation.id, inboundMessageId: inbound.id, text: decision.text, generatorLabel }, [
+      ...flags,
+      `auto_blocked:${blocking[0]!}`,
+    ]);
     return { status: 'DRAFTED', decision, messageId };
   }
 
@@ -565,7 +629,10 @@ async function escalate(
   const leaveAuto = conversation.aiMode === 'AUTO' && !why.staysAuto;
   if (leaveAuto) {
     modeVersion += 1;
-    const cas = await tx.conversation.updateMany({ where: { id: conversation.id, modeVersion: conversation.modeVersion }, data: { aiMode: 'DRAFT', modeVersion, escalatedAt: now } });
+    const cas = await tx.conversation.updateMany({
+      where: { id: conversation.id, modeVersion: conversation.modeVersion },
+      data: { aiMode: 'DRAFT', modeVersion, escalatedAt: now },
+    });
     if (cas.count !== 1) throw modeConflict(conversation.modeVersion, conversation.modeVersion);
   } else {
     await tx.conversation.updateMany({ where: { id: conversation.id }, data: { escalatedAt: now } });
@@ -606,7 +673,16 @@ async function draftForApproval(
     },
     select: { id: true },
   });
-  const approval = await tx.approval.create({ data: { workspaceId, kind: 'OUTBOUND_MESSAGE', status: 'PENDING', messageId: message.id, flags, requestedAt: now }, select: { id: true } });
-  await recordAudit(tx as unknown as Tx, ctx, { action: 'reply.drafted', targetType: 'Message', targetId: message.id, simulated: ctx.mode === 'demo', summary: { approvalId: approval.id, flags, inboundMessageId: input.inboundMessageId } });
+  const approval = await tx.approval.create({
+    data: { workspaceId, kind: 'OUTBOUND_MESSAGE', status: 'PENDING', messageId: message.id, flags, requestedAt: now },
+    select: { id: true },
+  });
+  await recordAudit(tx as unknown as Tx, ctx, {
+    action: 'reply.drafted',
+    targetType: 'Message',
+    targetId: message.id,
+    simulated: ctx.mode === 'demo',
+    summary: { approvalId: approval.id, flags, inboundMessageId: input.inboundMessageId },
+  });
   return message.id;
 }

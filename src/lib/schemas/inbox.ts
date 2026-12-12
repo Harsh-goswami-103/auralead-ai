@@ -34,5 +34,9 @@ export const ConversationAiModeBody = z.object({ aiMode: z.enum(['OFF', 'DRAFT',
 export type ConversationAiModeBody = z.output<typeof ConversationAiModeBody>;
 
 /** "Automatic sending" (ADR-121): the workspace's audited auto-send opt-in. */
-export const AutoSendBody = z.object({ enabled: z.boolean(), workspaceSlug });
+const cap = z.number().int().min(0).max(2147483647).nullable();
+const dailyLimits = z.strictObject({ whatsapp: cap, email: cap });
+export type DailyLimits = z.output<typeof dailyLimits>;
+// Separate commands prevent a stale limit form from re-enabling automatic sends.
+export const AutoSendBody = z.union([z.strictObject({ enabled: z.boolean(), workspaceSlug }), z.strictObject({ limits: dailyLimits, expected: dailyLimits, workspaceSlug })]);
 export type AutoSendBody = z.output<typeof AutoSendBody>;

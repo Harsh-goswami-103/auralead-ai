@@ -94,3 +94,21 @@ describe('queue health', () => {
     expect((await callRoute(healthGet, '/api/admin/system/queue-health', null)).status).toBe(401);
   });
 });
+
+describe('host automation probe', () => {
+  it('signals a stopped worker and a five-minute backlog and clears both after recovery', async () => {
+    const { inspectAutomation } = await import('../../../scripts/ops-check');
+    await h.db.workerHeartbeat.deleteMany();
+    const delayed = await job('probe-delay', 'QUEUED', new Date(h.clock.now().getTime() - 5 * MIN));
+    const down = await inspectAutomation(h.db, h.clock, 'demo');
+    expect(down.alerts).toEqual(expect.arrayContaining(['WORKER_HEARTBEAT','QUEUE_BACKLOG']));
+    expect(down.ok).toBe(false);
+    expect(JSON.stringify(down)).not.toContain(delayed.id);
+    await beat(1000);
+    await h.db.job.updateMany({where:{status:'QUEUED',runAt:{lte:h.clock.now()}},data:{status:'SUCCEEDED'}});
+    const recovered = await inspectAutomation(h.db,h.clock,'demo');
+    expect(recovered.alerts).not.toContain('WORKER_HEARTBEAT');
+    expect(recovered.alerts).not.toContain('QUEUE_BACKLOG');
+    expect((await inspectAutomation(h.db,h.clock,'live')).alerts).toContain('WORKER_HEARTBEAT');
+  });
+});

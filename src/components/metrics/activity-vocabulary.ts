@@ -24,6 +24,8 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = {
   'lead.ingest': 'Lead received',
   'lead.score': 'Lead scored',
   'lead.enrich': 'Website checked',
+  'lead.merge_review.update': 'Duplicate review updated',
+  'call_request.update': 'Callback updated',
   'lead.merge_review.open': 'Possible duplicate sent to review',
   'lead.erase': 'Lead data erased',
   'import.batch.ingest': 'Import batch processed',
@@ -73,6 +75,7 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = {
   'pipeline.stage.waiting': 'Pipeline waiting at a stage',
   'bulk.run.request': 'Bulk action started',
   'bulk.run.complete': 'Bulk action finished',
+  'workspace.daily_limits': 'Daily sending limits changed',
   'workspace.auto_send': 'Automatic sending changed',
   'webhook.receive': 'Provider event received',
   'webhook.process': 'Provider event processed',
@@ -154,7 +157,11 @@ const FAMILIES: ReadonlyArray<readonly [prefix: string, icon: LucideIcon]> = [
 ];
 
 function words(action: string): string {
-  const text = action.split(/[._\-\s]+/).filter(Boolean).join(' ').toLowerCase();
+  const text = action
+    .split(/[._\-\s]+/)
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : 'Updated';
 }
 

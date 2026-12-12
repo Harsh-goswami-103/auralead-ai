@@ -2007,6 +2007,24 @@ export const ROUTES: readonly RouteEntry[] = [
 
   // ---- Lead-gen suite (docs/handoff/lead-gen-suite-plan.md §5): each slice appends its entries only
   // inside its own block, with its owner (F1 T40, F2 T41, F3 T42, F4 T43, F5 T44, F6 T45) --------
+  {
+    path: '/api/app/review-work',
+    file: 'src/app/api/app/review-work/route.ts',
+    kind: 'api',
+    owner: 'T26',
+    access: 'session',
+    roles: ['USER', 'EMPLOYEE'],
+    capability: 'leads.write',
+    calls: [
+      { method: 'POST', body: { kind: 'callback', id: 'missing', version: 0, action: 'DONE' }, expect: signedIn(404), note: 'unknown callback' },
+      {
+        method: 'POST',
+        body: { workspaceSlug: fixture('workspaceB.slug'), kind: 'duplicate', id: 'missing', version: 0, action: 'DISMISSED' },
+        expect: { anonymous: 401, ownerA: 404, employeeUnassigned: 404, employeeNoCapability: 403, superAdmin: 404 },
+        note: 'resolve a duplicate in workspace B',
+      },
+    ],
+  },
   // ---- lead-gen F1 finder ----
   {
     path: '/dashboard/employee/[ws]/finder',

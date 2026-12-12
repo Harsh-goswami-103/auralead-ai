@@ -1,7 +1,6 @@
 /**
  * Manual sales-stage moves (T26, R4, plan §11 M4). The sales stage is a person's view of where a
- * lead stands; it is separate from consent, approval and delivery, which this module never reads
- * or writes (eligibility never reads the stage either, T18).
+ * lead stands. Closing a lead also cancels queued prospecting without changing consent.
  *
  * - A move is a compare-and-set on `Lead.stageVersion`: the caller sends the version it saw, the
  *   update matches only that version, and a stale version answers 409 STAGE_VERSION_CONFLICT with
@@ -20,6 +19,7 @@ import { LEAD_LOST_REASON_MIN, type LeadStageResult } from '@/lib/schemas/leads'
 import type { AppCtx } from '@/server/auth/context';
 import { requireCapability, requireWorkspace } from '@/server/auth/guards';
 import { withTx } from '@/server/db/tx';
+import { cancelQueuedProspecting } from '@/server/services/messaging/dispatch';
 import { recordAudit } from '@/server/services/audit/record';
 
 export class StageVersionConflictError extends ConflictError {
@@ -58,6 +58,7 @@ export async function moveLeadStage(ctx: AppCtx, input: MoveLeadStageInput): Pro
       data: { salesStage: input.toStage, stageVersion: next, updatedAt: ctx.clock.now() },
     });
     if (cas.count !== 1) throw conflict();
+    if (input.toStage === 'LOST' || input.toStage === 'CONVERTED') await cancelQueuedProspecting(tx, ctx, lead.id);
     await recordAudit(tx, ctx, {
       action: 'lead.stage',
       targetType: 'Lead',

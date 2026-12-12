@@ -112,3 +112,12 @@ The app runs on SQLite only. This is what a move to PostgreSQL would involve, fr
 | Rate limits | In-process | A shared store, needed before running more than one web process |
 | Files | Local storage folder | Object storage instead of the local folder |
 | Data move | n/a | Copy in foreign-key order and in batches, keep string ids, verify row counts and quotation totals per workspace, with outbound paused globally |
+
+## Pilot release checklist
+
+1. Back up the SQLite file with `npm run db:backup`. Protect the suppression journal, stored PDFs, configuration and encryption keys separately. Rehearse a restore in an isolated directory before rolling out.
+2. Stop the worker and web service. From the release checkout run `npm ci`, `npm run db:deploy` and `npm run build`. Start the web and worker services under a supervisor. They share one mode and persistent directory. Verify the health route and the worker separately.
+3. Run `npm run --silent ops:check` once a minute from the installation directory as the service account. Route nonzero exit codes to the operator. Exit 1 reports an absent or stale heartbeat (30 seconds), a job due for five minutes, unresolved delivery attempts or failed stages requiring intervention. Exit 2 means the probe itself failed. Its JSON omits message content and identifiers. It never restarts a worker or replays a delivery.
+4. In the admin Jobs view inspect overdue work and failed stages. Restart a stopped worker and check that the due queue drains. Reconcile unknown delivery with the provider before any retry. A web health response alone cannot confirm worker progress.
+5. Keep automatic sending off for onboarding. In Inbox, set daily limits independently for each channel. A blank value removes the internal limit, zero holds that channel, and the day rolls over at workspace midnight. Verify consent, a human-approved test send, opt-out and a blocked repeat using business-owned test contacts before considering automatic sending.
+6. Owners use the command center and operators use workspace Approvals to assign and finish callbacks or resolve duplicate reviews. Keeping separate or dismissing a review preserves the lead records. Recent matches on the owner dashboard are for follow-up review only. Imported data alone does not establish permission to contact someone.
