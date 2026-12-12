@@ -15,6 +15,7 @@
  * "As of" line, the KPI tiles beside the decorative Aura tile from 1440px (aria-hidden, no data),
  * then "Needs you" and the funnel beside the activity feed. Every grid column has a zero minimum.
  */
+import { DraftExceptions } from '@/components/approvals/DraftExceptions';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -168,6 +169,7 @@ export default async function UserHomePage() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-6">
+          {hasCapability(page.ctx, 'leads.read') && <DraftExceptions ctx={page.ctx} leadPath="/dashboard/user/leads" />}
           <SectionCard accent title={<ChipTitle icon={<BellRing aria-hidden="true" />} hue="zest">{CLIENT_METRICS.needsYou.label}</ChipTitle>} meta="Counted from the stored records; each line says what it counts.">
             {cc.needsYou.ok ? <NeedsYouList items={cc.needsYou.value} /> : <WidgetError what="This list" reference={cc.needsYou.reference} />}
           </SectionCard>

@@ -8,6 +8,7 @@
  * queue on screen (waiting split into quotations and messages, the oldest wait, recent decisions;
  * static numbers), then the waiting and decided lists.
  */
+import { DraftExceptions } from '@/components/approvals/DraftExceptions';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -86,6 +87,7 @@ export default async function WorkspaceApprovalsPage({ params }: { params: Promi
         />
       ) : (
         <>
+          <DraftExceptions ctx={page.ctx} leadPath={`/dashboard/employee/${ws}/leads`} />
           <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <StaggerItem className="col-span-2 sm:col-span-1">
               <StatTile

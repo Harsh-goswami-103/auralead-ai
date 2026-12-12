@@ -35,6 +35,8 @@ export type PipelineIssueCode =
   | 'INGESTION_REQUIRED'
   | 'UNREACHABLE_NODE'
   | 'APPROVAL_REQUIRED'
+  | 'DRAFT_REQUIRED'
+  | 'DELIVERY_REQUIRED'
   | 'DELIVERY_NOT_GATED'
   | 'STAGE_ORDER'
   | 'APPROVAL_MODE_INVALID'
@@ -130,6 +132,12 @@ export function validatePipelineConfig(input: { graph: unknown; approvalMode: un
   const ingestion = kinds.get('INGESTION');
   const approval = kinds.get('APPROVAL');
   const delivery = kinds.get('DELIVERY');
+  if (delivery !== undefined && !kinds.has('DRAFT')) {
+    issues.push({ code: 'DRAFT_REQUIRED', message: 'Add Draft before Approval so Delivery has a message to send.', nodeId: delivery });
+  }
+  if (mode === 'POLICY_AUTO' && delivery === undefined) {
+    issues.push({ code: 'DELIVERY_REQUIRED', message: 'Add Delivery for policy approval, or choose human approval.' });
+  }
   if (ingestion === undefined) issues.push({ code: 'INGESTION_REQUIRED', message: 'Every pipeline starts with ingestion.' });
   if (approval === undefined) issues.push({ code: 'APPROVAL_REQUIRED', message: 'The approval stage is mandatory.' });
 
