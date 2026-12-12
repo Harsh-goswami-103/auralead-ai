@@ -79,6 +79,11 @@ function fill(dialog: HTMLElement, values: { when?: string; note?: string; refer
   if (values.notice !== undefined) fireEvent.change(within(dialog).getByLabelText('Wording they agreed to (optional)'), { target: { value: values.notice } });
 }
 
+function fillMarketing(dialog: HTMLElement) {
+  fireEvent.change(within(dialog).getByLabelText('How they agreed'), {target: {value: 'WRITTEN_FORM'}});
+  fireEvent.change(within(dialog).getByLabelText('Exact wording naming your business'), {target: {value: 'Send me Smile Avenue offers on WhatsApp.'}});
+}
+
 const submit = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Record opt-in' }));
 
 describe('RecordOptIn', () => {
@@ -175,6 +180,7 @@ describe('RecordOptIn', () => {
     renderOptIn();
     const dialog = await openDialog();
     fill(dialog, { when: '2026-10-01T09:00', note: 'Signed form at the desk.' });
+    fillMarketing(dialog);
     submit(dialog);
     const alert = await within(dialog).findByRole('alert');
     expect(alert.textContent).toContain('This lead has no WhatsApp number.');
@@ -190,6 +196,7 @@ describe('RecordOptIn', () => {
     renderOptIn({ consent: [{ channel: 'WHATSAPP', state: 'OPTED_OUT', since: '2026-09-01T00:00:00.000Z', source: 'STOP_KEYWORD' }, phoneOnly[1]!] });
     let dialog = await openDialog();
     fill(dialog, { when: '2026-10-01T09:00', note: 'Sent START again by SMS.' });
+    fillMarketing(dialog);
     submit(dialog);
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
     expect(toast.success).toHaveBeenCalledWith('Opt-in recorded for WhatsApp.', { description: 'Their earlier opt-out is lifted: this opt-in is newer than their last Stop.' });
@@ -198,6 +205,7 @@ describe('RecordOptIn', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     dialog = await openDialog();
     fill(dialog, { when: '2026-08-01T09:00', note: 'Old paper form from August.' });
+    fillMarketing(dialog);
     submit(dialog);
     await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1));
     expect(toast.warning).toHaveBeenCalledWith('Opt-in recorded, but the opt-out stays.', {

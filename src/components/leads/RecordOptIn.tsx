@@ -1,12 +1,12 @@
 'use client';
 
 /**
- * "Record opt-in" (ADR-117): the screen for POST /api/app/consent/grants (T18), so a lead that
+ * "Record opt-in" (ADR-137): the screen for POST /api/app/consent/grants (T18), so a lead that
  * arrived without consent (every Google Maps lead, ADR-15) can be messaged once the person really
  * opted in. The dialog asks for the channel (only those the lead has a contact for), the purpose
  * (WhatsApp only: eligibility counts any email opt-in for every email, so email is sent as MARKETING),
  * the evidence source, when the opt-in was given (the device's local time) and a note; a reference
- * and the wording agreed to are optional. The browser checks the evidence time and the note before
+ * and the wording agreed to are optional except for the required WhatsApp marketing notice. The browser checks the evidence time and the note before
  * sending; the server decides everything else and its refusal is shown in the dialog. After a
  * success the page re-reads itself; a lifted or kept opt-out is said in plain words (O2, E3).
  *
@@ -26,7 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { CONSENT_NOTE_MAX, CONSENT_NOTE_MIN, MANUAL_CONSENT_SOURCES, type ManualConsentAnswer } from '@/lib/schemas/consent';
+import { CONSENT_NOTE_MAX, CONSENT_NOTE_MIN, MANUAL_CONSENT_SOURCES, OPT_IN_METHODS, OPT_IN_METHOD_LABELS, type ManualConsentAnswer } from '@/lib/schemas/consent';
 import type { ConsentChannelDto } from '@/lib/schemas/leads';
 
 type Channel = ConsentChannelDto['channel'];
@@ -71,6 +71,8 @@ export function RecordOptIn(props: {
   const [when, setWhen] = useState('');
   const [note, setNote] = useState('');
   const [reference, setReference] = useState('');
+  const marketing = channel === 'WHATSAPP' && purpose === 'MARKETING';
+  const [method, setMethod] = useState('');
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState<Failure | null>(null);
   const [pending, setPending] = useState(false);
@@ -90,6 +92,7 @@ export function RecordOptIn(props: {
     setNote('');
     setReference('');
     setNotice('');
+    setMethod('');
     setFailure(null);
   }
 
@@ -113,6 +116,10 @@ export function RecordOptIn(props: {
     }
     const trimmedReference = reference.trim();
     const trimmedNotice = notice.trim();
+    if (marketing && (!method || !trimmedNotice)) {
+      setFailure({ message: 'Choose how they agreed and enter the exact wording naming your business.', reference: null });
+      return;
+    }
     setPending(true);
     try {
       const res = await postJson<ManualConsentAnswer>(
@@ -124,7 +131,7 @@ export function RecordOptIn(props: {
           purpose: channel === 'EMAIL' ? 'MARKETING' : purpose,
           source,
           collectedAt: at.toISOString(),
-          evidence: { note: trimmedNote, ...(trimmedReference ? { reference: trimmedReference } : {}) },
+          evidence: { note: trimmedNote, ...(marketing ? { method } : {}), ...(trimmedReference ? { reference: trimmedReference } : {}) },
           ...(trimmedNotice ? { noticeText: trimmedNotice } : {}),
         },
         csrfToken,
@@ -230,14 +237,23 @@ export function RecordOptIn(props: {
               placeholder="For example: signed the enquiry form at the front desk; the paper form is filed"
             />
           </div>
+          {marketing && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${id}-method`}>How they agreed</Label>
+              <NativeSelect id={`${id}-method`} value={method} onChange={(e) => setMethod(e.target.value)}>
+                <option value="">Choose a method</option>
+                {OPT_IN_METHODS.map((m) => <option key={m} value={m}>{OPT_IN_METHOD_LABELS[m]}</option>)}
+              </NativeSelect>
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${id}-reference`}>Reference (optional)</Label>
               <Input id={`${id}-reference`} value={reference} maxLength={200} autoComplete="off" onChange={(e) => setReference(e.target.value)} placeholder="Form number, message link" />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-notice`}>Wording they agreed to (optional)</Label>
-              <Input id={`${id}-notice`} value={notice} maxLength={2000} autoComplete="off" onChange={(e) => setNotice(e.target.value)} placeholder="Only its fingerprint is stored" />
+              <Label htmlFor={`${id}-notice`}>{marketing ? 'Exact wording naming your business' : 'Wording they agreed to (optional)'}</Label>
+              <Input id={`${id}-notice`} value={notice} maxLength={2000} autoComplete="off" onChange={(e) => setNotice(e.target.value)} placeholder={marketing ? 'Stored with the evidence' : 'Only its fingerprint is stored'} />
             </div>
           </div>
           {failure ? (
