@@ -4,6 +4,7 @@ import type { AppCtx } from '@/server/auth/context';
 import { hasCapability, requireCapability, requireWorkspace } from '@/server/auth/guards';
 import { withTx } from '@/server/db/tx';
 import { recordAudit } from '@/server/services/audit/record';
+import { dueStaffReviews } from './reminders';
 import { HandedOverError } from './handoff-guard';
 
 function candidates(value: unknown): string[] {
@@ -16,7 +17,8 @@ export async function listReviewWork(ctx: AppCtx) {
   requireCapability(ctx, 'leads.read');
   const workspaceId = requireWorkspace(ctx);
   const where = { workspaceId, status: 'OPEN' as const };
-  const [calls, reviews] = await Promise.all([
+  const [reminders, calls, reviews] = await Promise.all([
+    dueStaffReviews(ctx.db, workspaceId, ctx.clock.now()),
     ctx.db.callRequest.findMany({ where, select: { ...fields, requestedAt: true, leadId: true }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: 20 }),
     ctx.db.mergeReview.findMany({
       where,
@@ -25,8 +27,8 @@ export async function listReviewWork(ctx: AppCtx) {
       take: 20,
     }),
   ]);
-  if (!calls.length && !reviews.length) return [];
-  const ids = [...calls.map((c) => c.leadId), ...reviews.flatMap((r) => candidates(r.candidateLeadIds))];
+  if (!calls.length && !reviews.length && !reminders.length) return [];
+  const ids = [...reminders.map((r) => r.leadId), ...calls.map((c) => c.leadId), ...reviews.flatMap((r) => candidates(r.candidateLeadIds))];
   const leads = await ctx.db.lead.findMany({ where: { workspaceId, id: { in: ids } }, select: { id: true, displayName: true, handedOverAt: true } });
   const byId = new Map(leads.map((l) => [l.id, l]));
   function item(row: { id: string; assignedTo: string | null; workVersion: number }, kind: ReviewAction['kind'], date: Date, links: string[], source: string | null) {
@@ -45,6 +47,7 @@ export async function listReviewWork(ctx: AppCtx) {
     };
   }
   return [
+    ...reminders.map((r) => item({ id: r.id, assignedTo: null, workVersion: 0 }, 'reminder', r.due, [r.leadId], null)),
     ...calls.map((c) => item(c, 'callback', c.requestedAt, [c.leadId], null)),
     ...reviews.map((r) => item(r, 'duplicate', r.createdAt, candidates(r.candidateLeadIds), r.sourceRecord.source)),
   ];
@@ -60,6 +63,14 @@ export async function actOnReview(ctx: AppCtx, input: ReviewAction) {
   const stale = () => new ConflictError({ message: 'Review changed', userMessage: 'This item changed. Refresh to see the latest status.' });
   return withTx(ctx.db, async (tx) => {
     const where = { workspaceId, id: input.id };
+    if (input.kind === 'reminder') {
+      const [active] = await dueStaffReviews(tx, workspaceId, ctx.clock.now(), input.id);
+      if (!active) throw new NotFoundError();
+      const result = await tx.message.updateMany({ where: { ...where, staffReviewDueAt: active.due }, data: { staffReviewDueAt: null } });
+      if (result.count !== 1) throw stale();
+      await recordAudit(tx, ctx, { action: 'lead.follow_up.reviewed', targetType: 'Message', targetId: input.id, summary: { leadId: active.leadId } });
+      return { changed: true, version: 1 };
+    }
     const row =
       input.kind === 'callback'
         ? await tx.callRequest.findFirst({ where, select: { ...fields, status: true, leadId: true } })

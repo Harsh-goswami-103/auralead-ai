@@ -13,6 +13,7 @@ import type { listReviewWork } from '@/server/services/leads/review-work';
 type Work = Awaited<ReturnType<typeof listReviewWork>>;
 type Action = ReviewAction['action'];
 const labels: Record<Action, string> = {
+  REVIEWED: 'Mark reviewed',
   CLAIM: 'Assign to me',
   RELEASE: 'Release',
   DONE: 'Mark done',
@@ -21,6 +22,7 @@ const labels: Record<Action, string> = {
   DISMISSED: 'Dismiss review',
 };
 const descriptions: Record<Action, string> = {
+  REVIEWED: 'Close this internal reminder. No message will be sent.',
   CLAIM: 'You will be responsible for this item. This replaces any previous assignment.',
   RELEASE: 'Anyone on the team with editing permission can pick this up.',
   DONE: 'Close this request after you have handled the callback.',
@@ -61,14 +63,16 @@ export function ReviewWork({ items, workspaceName, timezone, workspaceSlug }: { 
   }
   return (
     <section className="min-w-0 rounded-xl border border-border-subtle bg-bg-1 p-4">
-      <h2 className="font-semibold text-fg-1">Callbacks and duplicate reviews</h2>
+      <h2 className="font-semibold text-fg-1">Follow-ups, callbacks and duplicate reviews</h2>
       <p className="mt-1 text-sm text-fg-2">Up to 20 oldest requests of each kind. Open the linked leads to check details before deciding.</p>
       <ul className="mt-2 divide-y divide-border-subtle">
         {items.map((row) => (
           <li className="grid min-w-0 gap-2 py-3 text-sm" key={row.kind + row.id}>
             <p className="text-fg-2">
-              <strong className="text-fg-1">{row.kind === 'callback' ? 'Callback' : 'Possible duplicate'}</strong> · {formatDateTime(new Date(row.when), timezone)}
-              {row.source && ' · ' + row.source.toLowerCase().replaceAll('_', ' ')} · {row.mine ? 'Assigned to you' : row.claimed ? 'Assigned to a teammate' : 'Unassigned'}
+              <strong className="text-fg-1">{row.kind === 'reminder' ? 'No WhatsApp reply after 24 hours' : row.kind === 'callback' ? 'Callback' : 'Possible duplicate'}</strong> ·{' '}
+              {formatDateTime(new Date(row.when), timezone)}
+              {row.source && ' · ' + row.source.toLowerCase().replaceAll('_', ' ')} ·{' '}
+              {row.kind === 'reminder' ? 'Internal reminder' : row.mine ? 'Assigned to you' : row.claimed ? 'Assigned to a teammate' : 'Unassigned'}
             </p>
             <div className="flex flex-wrap gap-3">
               {row.leads.map((l) => (
@@ -79,8 +83,9 @@ export function ReviewWork({ items, workspaceName, timezone, workspaceSlug }: { 
             </div>
             {row.writable ? (
               <div className="flex flex-wrap gap-2">
-                {actionButton(row, row.mine ? 'RELEASE' : 'CLAIM')}
-                {(!row.claimed || row.mine) &&
+                {row.kind === 'reminder' ? actionButton(row, 'REVIEWED') : actionButton(row, row.mine ? 'RELEASE' : 'CLAIM')}
+                {row.kind !== 'reminder' &&
+                  (!row.claimed || row.mine) &&
                   (row.kind === 'callback' ? (
                     <>
                       {actionButton(row, 'DONE')}

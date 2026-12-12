@@ -24,6 +24,7 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = {
   'lead.ingest': 'Lead received',
   'lead.score': 'Lead scored',
   'lead.enrich': 'Website checked',
+  'lead.follow_up.reviewed': 'Follow-up reviewed',
   'lead.merge_review.update': 'Duplicate review updated',
   'call_request.update': 'Callback updated',
   'lead.merge_review.open': 'Possible duplicate sent to review',
