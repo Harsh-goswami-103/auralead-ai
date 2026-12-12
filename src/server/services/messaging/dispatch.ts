@@ -24,6 +24,7 @@
  *     state, Message projection, lead stage forward-only, quote CAS (E6), audit. RETRYABLE and
  *     PRE_SEND failures queue attempt N+1, which runs the whole preflight again (E7).
  */
+import { FIRST_REVIEW_DELAY } from '@/server/services/leads/reminders';
 import type { Channel, MessageKind, Prisma, SendIntent } from '@/generated/prisma/client';
 import { formatINR } from '@/lib/money';
 import { DomainRuleError, InvalidTransitionError, NotFoundError, QuoteVersionConflictError, ValidationError } from '@/lib/errors';
@@ -844,9 +845,9 @@ async function maybeEmailFallback(
 
 type SettleCtx = Pick<AppCtx, 'kind' | 'actor' | 'workspaceId' | 'correlationId' | 'clock' | 'mode'>;
 
-async function advanceLeadStage(tx: Tx, workspaceId: string, leadId: string, target: 'CONTACTED' | 'QUOTE_SENT'): Promise<void> {
+async function advanceLeadStage(tx: Tx, workspaceId: string, leadId: string, target: 'CONTACTED' | 'QUOTE_SENT') {
   const lower = LEAD_STAGE_ORDER.slice(0, LEAD_STAGE_ORDER.indexOf(target));
-  await tx.lead.updateMany({ where: { id: leadId, workspaceId, salesStage: { in: [...lower] } }, data: { salesStage: target, stageVersion: { increment: 1 } } });
+  return tx.lead.updateMany({ where: { id: leadId, workspaceId, salesStage: { in: [...lower] } }, data: { salesStage: target, stageVersion: { increment: 1 } } });
 }
 
 export async function settleSent(tx: Tx, ctx: SettleCtx, plan: SendPlan, sent: { providerMessageId: string; simulated: boolean }): Promise<void> {
@@ -859,7 +860,20 @@ export async function settleSent(tx: Tx, ctx: SettleCtx, plan: SendPlan, sent: {
   await projectSent(tx, { workspaceId, messageId: plan.messageId }, { ...sent, providerTs: now });
   // T21: one more business message since the customer's last inbound (12.3; reset by the next inbound).
   if (moved.count === 1) await tx.conversation.updateMany({ where: { id: plan.conversationId, workspaceId }, data: { unansweredOutboundCount: { increment: 1 } } });
-  await advanceLeadStage(tx, workspaceId, plan.leadId, plan.quoteVersionId ? 'QUOTE_SENT' : 'CONTACTED');
+  const advanced = await advanceLeadStage(tx, workspaceId, plan.leadId, plan.quoteVersionId ? 'QUOTE_SENT' : 'CONTACTED');
+  // Schedule internal review only on the first successful promotion. No historical backfill,
+  // campaign, email, quote or service reply. A replay cannot move the deadline.
+  if (moved.count === 1 && advanced.count === 1 && plan.channel === 'WHATSAPP' && !plan.quoteVersionId &&
+      plan.sendIntent !== 'BULK' && plan.sendIntent !== 'CUSTOMER_REQUESTED_REPLY') {
+    const thread = await tx.conversation.findFirst({
+      where: {workspaceId, id:plan.conversationId, humanTakeover:false, closedAt:null, unansweredOutboundCount:1, lead:{handedOverAt:null}},
+      select: {modeVersion:true, lead:{select:{stageVersion:true}}},
+    });
+    if (thread) await tx.message.updateMany({
+      where: {workspaceId, id:plan.messageId, staffReviewDueAt:null},
+      data: {staffReviewDueAt:new Date(now.getTime()+FIRST_REVIEW_DELAY), staffReviewMode:thread.modeVersion, staffReviewStage:thread.lead.stageVersion},
+    });
+  }
   await recordAudit(tx, ctx, {
     action: 'dispatch.sent',
     targetType: 'DispatchAttempt',

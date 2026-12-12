@@ -1141,6 +1141,10 @@ model Conversation {
 }
 
 model Message {
+  /// Staff-only reminder on a successful first touch. Never an outbound job.
+  staffReviewDueAt    DateTime?
+  staffReviewMode     Int?
+  staffReviewStage    Int?
   id                  String            @id @default(cuid(2))
   workspaceId         String
   conversationId      String
@@ -1183,6 +1187,7 @@ model Message {
   /// (provider, providerMessageId) UNIQUE where not null: NULLs are distinct in SQLite and PostgreSQL.
   @@unique([channel, providerMessageId])
   @@index([conversationId, createdAt])
+  @@index([workspaceId, staffReviewDueAt, id])
 }
 
 model MessageStatusEvent {
