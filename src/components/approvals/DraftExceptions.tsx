@@ -1,9 +1,8 @@
 import Link from 'next/link';
-import type { AppCtx } from '@/server/auth/context';
-import { listDraftExceptions } from '@/server/services/pipeline/review';
+import type { listDraftExceptions } from '@/server/services/pipeline/review';
 
-export async function DraftExceptions({ ctx, leadPath }: { ctx: AppCtx; leadPath: string }) {
-  const { total, items } = await listDraftExceptions(ctx);
+export function DraftExceptions({ data, leadPath }: { data: Awaited<ReturnType<typeof listDraftExceptions>>; leadPath: string }) {
+  const { total, items } = data;
   if (!total) return null;
   return (
     <section className="min-w-0 rounded-xl border border-border-subtle bg-bg-1 p-4">
