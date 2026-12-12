@@ -36,7 +36,7 @@ import type { ContactConfirmedVia } from '@/lib/domain/lead-gen';
 import { DomainRuleError, NotFoundError, PermissionDeniedError, ValidationError } from '@/lib/errors';
 import { B2bAttestationBody, ManualConsentBody } from '@/lib/schemas/consent';
 import { noticeNamesBusiness } from '@/lib/schemas/reach-out';
-import { assertNotHandedOver } from '@/server/services/leads/handoff-guard';
+import { HandedOverError } from '@/server/services/leads/handoff-guard';
 import type { ConsentMapping } from '@/lib/schemas/ingest';
 import { isOwnDataSource, parseFileImportExternalId } from '@/lib/schemas/lead-import';
 import type { AppCtx } from '@/server/auth/context';
@@ -257,7 +257,7 @@ function rule(code: string, userMessage: string): DomainRuleError {
 }
 
 async function loadLeadContact(tx: Tx, workspaceId: string, leadId: string) {
-  const lead = await tx.lead.findFirst({ where: { workspaceId, id: leadId }, select: { id: true, phoneE164: true, emailNormalized: true, simulated: true } });
+  const lead = await tx.lead.findFirst({ where: { workspaceId, id: leadId }, select: { id: true, phoneE164: true, emailNormalized: true, simulated: true, handedOverAt: true } });
   if (!lead) throw new NotFoundError();
   return lead;
 }
@@ -285,7 +285,7 @@ export async function grantManualConsent(ctx: AppCtx, raw: unknown, deps: Suppre
 
   const { value, journal } = await runSuppressionTx(ctx, deps, async (tx, batch) => {
     const lead = await loadLeadContact(tx, workspaceId, input.leadId);
-    await assertNotHandedOver(tx, ctx, input.leadId);
+    if (lead.handedOverAt && ctx.actor?.role === 'EMPLOYEE') throw new HandedOverError({ safeDetails: { leadId: lead.id } });
     if (whatsAppOptIn) await assertOptInNotice(tx, workspaceId, input);
     const key = leadContactKey(deps.contactKeyPepper, input.channel, lead);
     if (key === null) throw rule('NO_CONTACT_FOR_CHANNEL', `This lead has no ${input.channel === 'WHATSAPP' ? 'WhatsApp number' : 'email address'}.`);
