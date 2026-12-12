@@ -24,6 +24,7 @@ const SYNCED_AT = '2026-10-16T08:30:00.000+00:00';
 let testDb: TestDb;
 let target = '';
 let previous: string[] = [];
+let expectedMigrations: string[] = [];
 let before: Snapshot;
 let db: PrismaClient;
 
@@ -137,6 +138,7 @@ beforeAll(async () => {
     .sort();
   target = names.find((n) => n.endsWith(TARGET_SUFFIX)) ?? '';
   expect(target, 'the lead-gen migration exists').not.toBe('');
+  expectedMigrations = names;
   previous = names.filter((n) => n < target);
 
   // A migrations directory that stops right before the lead-gen migration.
@@ -158,7 +160,7 @@ beforeAll(async () => {
   before = await snapshot(old);
   await old.$disconnect();
 
-  // The real deploy: the repository's config applies only the pending lead-gen migration.
+  // The real deploy: the repository's config applies all pending migrations starting with lead-gen.
   await migrateDeploy(testDb.url);
   db = testDb.client();
 }, 180_000);
@@ -168,13 +170,13 @@ afterAll(async () => {
 });
 
 describe('the lead-gen migration on a populated database', () => {
-  it('starts from the previous migration and applies only the lead-gen migration', async () => {
+  it('starts from the previous migration and applies lead-gen and all subsequent migrations', async () => {
     expect(previous.length).toBeGreaterThan(0);
     expect(previous.at(-1)! < target).toBe(true);
     const applied = await db.$queryRawUnsafe<Array<{ migration_name: string; finished_at: unknown; rolled_back_at: unknown }>>(
       `SELECT "migration_name", "finished_at", "rolled_back_at" FROM "_prisma_migrations" ORDER BY "migration_name"`,
     );
-    expect(applied.map((m) => m.migration_name)).toEqual([...previous, target]);
+    expect(applied.map((m) => m.migration_name)).toEqual(expectedMigrations);
     for (const m of applied) {
       expect(m.finished_at, m.migration_name).not.toBeNull();
       expect(m.rolled_back_at, m.migration_name).toBeNull();
