@@ -133,7 +133,7 @@ async function onboard(browser: Browser, app: LiveApp, run: string): Promise<Onb
   await admin.getByLabel("Owner's email address").fill(ownerEmail);
   await admin.getByLabel('Reason (stored on the audit record)').first().fill('E2E onboarding of a new customer');
   await admin.getByRole('button', { name: 'Create workspace' }).click();
-  const inviteBox = admin.getByLabel('Owner invite link');
+  const inviteBox = admin.getByRole('textbox', { name: 'Owner invite link', exact: true });
   await expect(inviteBox).toHaveValue(/\/invite\/[A-Za-z0-9_-]{43}$/);
   const inviteLink = await inviteBox.inputValue();
   await admin.getByRole('button', { name: 'Copy owner invite link' }).click();
@@ -149,7 +149,9 @@ async function onboard(browser: Browser, app: LiveApp, run: string): Promise<Onb
   await owner.getByRole('button', { name: 'Join' }).click();
   await owner.waitForURL('**/dashboard/user');
   await expect(owner.getByRole('heading', { level: 1, name })).toBeVisible();
-  await expect(owner.getByText('No services yet')).toBeVisible();
+  await expect(owner.getByText('No leads yet', { exact: true })).toBeVisible();
+  await owner.goto('/dashboard/user/pricing');
+  await expect(owner.getByText('No services', { exact: true })).toBeVisible();
 
   // The used link no longer works.
   const reused = await ownerContext.newPage();
@@ -157,7 +159,7 @@ async function onboard(browser: Browser, app: LiveApp, run: string): Promise<Onb
   await reused.getByLabel('Your name').fill('Someone Else');
   await reused.getByLabel('Password').fill('another long passphrase here');
   await reused.getByRole('button', { name: 'Join' }).click();
-  await expect(reused.getByRole('alert')).toBeVisible();
+  await expect(reused.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
   await reused.close();
 
   // A reset link for the owner, shown once; the owner sets a new password and signs in with it.
@@ -170,7 +172,7 @@ async function onboard(browser: Browser, app: LiveApp, run: string): Promise<Onb
   const dialog = admin.getByRole('alertdialog');
   await dialog.getByLabel('Reason (stored on the audit record)').fill('Owner forgot the password on the onboarding call');
   await dialog.getByRole('button', { name: 'Create link' }).click();
-  const resetBox = admin.getByLabel('Password reset link');
+  const resetBox = admin.getByRole('textbox', { name: 'Password reset link', exact: true });
   await expect(resetBox).toHaveValue(/\/reset\/[A-Za-z0-9_-]{43}$/);
   const resetLink = await resetBox.inputValue();
 
