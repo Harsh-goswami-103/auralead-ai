@@ -33,6 +33,7 @@ import { enqueueJob, requestCancel, type JobStore } from '@/server/jobs/queue';
 import { recordAudit } from '@/server/services/audit/record';
 import { projectUnsent, projectUnsentMany, STATUS_RANK } from '@/server/services/messaging/delivery-state';
 import { attemptKey, DISPATCH_JOB_TYPES, DISPATCH_PAYLOAD_VERSION, dispatchJobType } from '@/server/services/messaging/dispatch';
+import { PIPELINE_ADVANCE_JOB, pipelineAdvancePayloadSchema } from '@/server/services/pipeline/executor';
 import { nextQuoteStatus } from '@/server/services/quotes/state-machine';
 
 type Tx = Prisma.TransactionClient;
@@ -350,6 +351,21 @@ export async function retryJob(ctx: AppCtx, input: { jobId: string; reason: stri
     if (!recheck.allowed || recheck.mode !== check.mode) throw new ConflictError({ code: recheck.code ?? 'RETRY_NOT_ALLOWED', userMessage: recheck.reason });
     let requeued: RetryResult['requeued'] = null;
     if (check.mode === 'requeued') {
+      if (fresh.type === PIPELINE_ADVANCE_JOB && (fresh.deadReason === 'STAGE_ERROR' || fresh.deadReason === 'STAGE_RETRIES_EXHAUSTED')) {
+        const parsed = pipelineAdvancePayloadSchema.safeParse(fresh.payload);
+        const stale = () => new ConflictError({ code: 'RETRY_NOT_SAFE', userMessage: 'This stage is no longer the failed step. Refresh the job.' });
+        if (!parsed.success || !fresh.workspaceId) throw stale();
+        const { executionId, stage } = parsed.data;
+        // Reopen exactly the failed run and its own job together. Ordinary replays stay terminal.
+        const reset = await tx.pipelineStageRun.updateMany({
+          where: {
+            workspaceId: fresh.workspaceId, executionId, stage, status: 'FAILED', jobId: fresh.id, reasonCode: fresh.deadReason,
+            execution: { currentStage: stage, lead: { mergedIntoLeadId: null, salesStage: { notIn: ['LOST', 'CONVERTED'] } } },
+          },
+          data: { status: 'PENDING', reasonCode: null, finishedAt: null, startedAt: null },
+        });
+        if (reset.count !== 1) throw stale();
+      }
       const moved = await tx.job.updateMany({
         where: { id: job.id, status: 'DEAD' },
         data: { status: 'QUEUED', attempts: 0, runAt: now, deadReason: null, finishedAt: null, claimToken: null, leaseUntil: null, cancelRequestedAt: null, updatedAt: now },

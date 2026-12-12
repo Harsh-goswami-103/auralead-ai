@@ -242,22 +242,28 @@ function emailValid(email: string | null): boolean {
   }
 }
 
-/** Midnight of `now`'s calendar day in `timeZone`, as a UTC instant. */
+// Locate the actual day boundary even if the UTC offset changed during the day.
+// A local day can last 23 or 25 hours and in some zones midnight itself is skipped.
+function localBoundary(now: Date, timeZone: string, next: boolean): Date {
+  const format = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const today = format.format(now);
+  const span = 36 * 60 * 60 * 1000;
+  let low = now.getTime() - (next ? 0 : span);
+  let high = now.getTime() + (next ? span : 0);
+  while (high - low > 1) {
+    const mid = low + Math.floor((high - low) / 2);
+    if ((format.format(mid) === today) === next) low = mid;
+    else high = mid;
+  }
+  return new Date(high);
+}
+
 export function startOfLocalDay(now: Date, timeZone: string): Date {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(now);
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? '0');
-  const wholeSecond = Math.floor(now.getTime() / 1000) * 1000;
-  const offset = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) - wholeSecond;
-  return new Date(Date.UTC(get('year'), get('month') - 1, get('day')) - offset);
+  return localBoundary(now, timeZone, false);
+}
+
+export function nextLocalDay(now: Date, timeZone: string): Date {
+  return localBoundary(now, timeZone, true);
 }
 
 export async function loadEligibilityInput(db: ReadDb, ctx: LoadCtx, args: LoadEligibilityArgs, deps: EligibilityDeps): Promise<EligibilityInput> {
@@ -319,7 +325,7 @@ export async function loadEligibilityInput(db: ReadDb, ctx: LoadCtx, args: LoadE
   let internalCapRemaining: number | null = null;
   if (cap !== null) {
     const used = await db.dispatchAttempt.count({
-      where: { channel: args.channel, state: { in: ['SENDING', 'SENT', 'AMBIGUOUS'] }, createdAt: { gte: startOfLocalDay(now, workspace.timezone) } },
+      where: { channel: args.channel, state: { in: ['SENDING', 'SENT', 'AMBIGUOUS'] }, dispatchStartedAt: { gte: startOfLocalDay(now, workspace.timezone) } },
     });
     internalCapRemaining = cap - used;
   }

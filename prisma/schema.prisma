@@ -1193,6 +1193,10 @@ model DispatchAttempt {
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 
+  /// Reserved in the same transaction that moves a queued attempt to SENDING.
+  dispatchStartedAt DateTime?
+
+  @@index([workspaceId, channel, dispatchStartedAt])
   @@unique([messageId, attemptNo])
   /// providerMessageId UNIQUE per provider namespace (plan §4.4); NULLs are distinct.
   @@unique([channel, providerMessageId])

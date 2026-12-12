@@ -38,13 +38,32 @@ import { recordAudit } from '@/server/services/audit/record';
 import { nextQuoteStatus } from '@/server/services/quotes/state-machine';
 import { effectiveQuoteStatus } from '@/server/services/quotes/versioning';
 import { projectSent, projectUnsent } from './delivery-state';
-import { checkDispatchEligibility, DEFERRABLE_REASONS, evaluateDispatchEligibility, loadEligibilityInput, startOfLocalDay, type DispatchKind, type ReasonCode } from './eligibility';
+import { POLICY_AUTO_INITIATOR, isPolicyAutoOrigin, checkDispatchEligibility, DEFERRABLE_REASONS, evaluateDispatchEligibility, loadEligibilityInput, nextLocalDay, type DispatchKind, type ReasonCode } from './eligibility';
 import { suppressContact } from './suppression';
 
 type Tx = Prisma.TransactionClient;
 
 export const DISPATCH_JOB_TYPES = { WHATSAPP: 'dispatch.whatsapp', EMAIL: 'dispatch.email' } as const satisfies Record<Channel, string>;
 export const DISPATCH_PAYLOAD_VERSION = 1;
+/** Cancel only queued prospecting. Never rewrite the outcome of a call already in flight. */
+export async function cancelQueuedProspecting(tx: ScopedTx, ctx: AppCtx, leadId: string): Promise<void> {
+  const attempts = await tx.dispatchAttempt.findMany({
+    where: {
+      state: 'QUEUED', message: { conversation: { leadId } },
+      OR: [{ initiatedBy: { in: [POLICY_AUTO_INITIATOR, FALLBACK_INITIATOR] } }, { sendIntent: 'BULK' }],
+    },
+    select: { id: true, messageId: true, jobId: true },
+  });
+  for (const attempt of attempts) await closeAttempt(tx, ctx, attempt, 'CANCELLED', ['SALES_CLOSED']);
+  if (attempts.length) {
+    const now = ctx.clock.now();
+    await tx.job.updateMany({
+      where: { id: { in: attempts.map((a) => a.jobId) }, status: 'QUEUED' },
+      data: { status: 'CANCELLED', finishedAt: now, updatedAt: now },
+    });
+  }
+}
+
 /** How long a paused (global or workspace) attempt waits before its next preflight. */
 export const PAUSE_RECHECK_MS = 60_000;
 export const ARTIFACT_RECHECK_MS = 5_000;
@@ -608,7 +627,7 @@ async function throttleUntil(tx: ScopedTx, now: Date, ref: { channel: Channel; c
 function deferralRunAt(reasons: readonly ReasonCode[], now: Date, timeZone: string): Date {
   let at = now.getTime() + PAUSE_RECHECK_MS;
   if (reasons.includes('CAP_REACHED')) {
-    const nextDay = startOfLocalDay(new Date(now.getTime() + 24 * 60 * 60 * 1000), timeZone).getTime();
+    const nextDay = nextLocalDay(now, timeZone).getTime();
     at = Math.max(at, nextDay);
   }
   return new Date(at);
@@ -629,7 +648,14 @@ export async function preflightDispatch(tx: ScopedTx, ctx: AppCtx, ref: { messag
 
   const message = await tx.message.findFirstOrThrow({ where: { id: attempt.messageId } });
   const conversation = await tx.conversation.findFirstOrThrow({ where: { id: message.conversationId } });
-  const lead = await tx.lead.findFirstOrThrow({ where: { id: conversation.leadId }, select: { id: true, phoneE164: true, emailNormalized: true } });
+  const lead = await tx.lead.findFirstOrThrow({ where: { id: conversation.leadId }, select: { id: true, phoneE164: true, emailNormalized: true, salesStage: true } });
+  // A job can race with a stage change or be requeued by an operator after closure.
+  // Only sales outreach is cancelled. A customer can still ask for service after a sale.
+  if ((lead.salesStage === 'LOST' || lead.salesStage === 'CONVERTED') &&
+      (isPolicyAutoOrigin(attempt.initiatedBy) || attempt.initiatedBy === FALLBACK_INITIATOR || attempt.sendIntent === 'BULK')) {
+    await closeAttempt(tx, ctx, attempt, 'CANCELLED', ['SALES_CLOSED']);
+    return { kind: 'cancelled', reason: 'SALES_CLOSED' };
+  }
   const workspace = await tx.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { name: true, slug: true, timezone: true } });
 
   // Version binding (T-e2, E6): only the current version of a live quote is ever sent.
@@ -698,7 +724,7 @@ export async function preflightDispatch(tx: ScopedTx, ctx: AppCtx, ref: { messag
   }
   const template = message.templateId ? await tx.whatsAppTemplate.findFirst({ where: { id: message.templateId }, select: { name: true, language: true, components: true, variableMap: true } }) : null;
 
-  const moved = await tx.dispatchAttempt.updateMany({ where: { id: attempt.id, state: 'QUEUED' }, data: { state: 'SENDING', updatedAt: now } });
+  const moved = await tx.dispatchAttempt.updateMany({ where: { id: attempt.id, state: 'QUEUED' }, data: { state: 'SENDING', dispatchStartedAt: now, updatedAt: now } });
   if (moved.count !== 1) return { kind: 'done' };
   return {
     kind: 'send',
