@@ -1,4 +1,4 @@
-// Run with node --import tsx scripts/test-whatsapp-receiver.mjs from the repository root.
+// Run with node --import tsx tests/e2e/whatsapp-receiver.mjs from the repository root.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -9,8 +9,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parse } from 'dotenv';
 import getPort from 'get-port';
-import { runSetup } from './setup.ts';
-import { baseEnv } from '../tests/e2e/support/start-app.ts';
+import { runSetup } from '../../scripts/setup.ts';
+import { baseEnv } from './support/start-app.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'wa-check-'));
 const build = mkdtempSync(join(process.cwd(), 'node_modules', 'wa-test-'));

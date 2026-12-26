@@ -4,7 +4,7 @@ Use this service for inbound testing on a dedicated, empty database. It runs the
 
 ## Verify locally
 
-With Node 22 and dependencies installed via `npm ci`, run `node --import tsx scripts/test-whatsapp-receiver.mjs` from the repository root. It generates throwaway secrets, migrates a temporary SQLite database, starts the service on loopback, and checks the challenge, signature, duplicate handling and message processing.
+With Node 22 and dependencies installed via `npm ci`, run `node --import tsx tests/e2e/whatsapp-receiver.mjs` from the repository root. It generates throwaway secrets, migrates a temporary SQLite database, starts the service on loopback, and checks the challenge, signature, duplicate handling and message processing.
 
 ## Deploy
 
