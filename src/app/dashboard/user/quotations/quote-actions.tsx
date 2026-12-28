@@ -10,7 +10,7 @@
  * in a card with the panel hairline.
  */
 import { useState } from 'react';
-import { CircleCheck, PencilLine, X, XCircle } from 'lucide-react';
+import { CircleCheck, Download, PencilLine, X, XCircle } from 'lucide-react';
 import { IconChip } from '@/components/patterns/IconChip';
 import { ConfirmDialog } from '@/components/patterns/ConfirmDialog';
 import { GatedAction, type Gate } from '@/components/patterns/GatedAction';
@@ -145,6 +145,48 @@ export function QuoteActions(props: QuoteActionsProps) {
           />
         </section>
       ) : null}
+    </div>
+  );
+}
+
+
+// Reuse the versioned, workspace-authorized PDF route. A 503 means the worker
+// is still rendering. Never download a JSON error as a PDF.
+export function DownloadQuotation({ quoteId, number, versionNo }: Pick<QuoteActionsProps, 'quoteId' | 'number' | 'versionNo'>) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  async function download() {
+    setBusy(true);
+    setMessage('');
+    try {
+      const path = '/api/quotes/' + encodeURIComponent(quoteId) + '/pdf?version=' + versionNo;
+      const response = await fetch(path, { cache: 'no-store' });
+      if (response.status === 503) {
+        setMessage('Your PDF is being prepared. Try again in a few seconds.');
+        return;
+      }
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('application/pdf')) {
+        setMessage('Could not download this quotation. Refresh the page and try again.');
+        return;
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = number + '-v' + versionNo + '.pdf';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      setMessage('Download interrupted. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="space-y-1">
+      <Button variant="outline" disabled={busy} onClick={download}>
+        <Download aria-hidden="true" />{busy ? 'Downloading…' : 'Download PDF'}
+      </Button>
+      {message && <p role="status" className="max-w-xs text-sm text-fg-2">{message}</p>}
     </div>
   );
 }

@@ -421,6 +421,7 @@ model Workspace {
   automationPauseReason String?
   createdAt             DateTime        @default(now())
 
+  registration           BusinessRegistration?
   settings               WorkspaceSettings?
   memberships            Membership[]
   employeeAssignments    EmployeeAssignment[]
@@ -2108,4 +2109,24 @@ model MediaAsset {
 
   @@unique([workspaceId, id])
   @@index([workspaceId, createdAt])
+}
+
+/// Public applications have no workspace until a super admin approves them.
+/// No credentials or invitation tokens are accepted as profile fields.
+model BusinessRegistration {
+  id             String   @id @default(cuid(2))
+  mode           AppMode
+  status         String   @default("PENDING")
+  email          String
+  businessKey    String
+  details        Json
+  createdAt      DateTime @default(now())
+  reviewedAt     DateTime?
+  reviewedBy     String?
+  workspaceId    String?  @unique
+  workspace      Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  inviteStatus   String?
+
+  @@index([mode, status, createdAt])
+  @@index([mode, email, businessKey])
 }

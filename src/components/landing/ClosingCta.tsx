@@ -3,6 +3,8 @@
  * The hero aurora returns with a few sparkles kept to the side margins, away from the text
  * (landing only); copy is mode-aware. Server-safe.
  */
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 import { AuroraBackdrop } from '@/components/visual/AuroraBackdrop';
 import { Reveal } from '@/components/visual/Reveal';
 import { Sparkles } from '@/components/visual/Sparkles';
@@ -23,14 +25,15 @@ export function ClosingCta({ mode }: { mode: LandingMode }) {
           id="closing-title"
           className="max-w-3xl font-display text-[28px] leading-9 font-semibold tracking-[-0.02em] text-balance text-fg-1 sm:text-4xl sm:leading-[44px] lg:text-5xl lg:leading-[56px]"
         >
-          {mode === 'demo' ? 'Follow one lead from a Maps search to a signed quote.' : 'Pick up where your team left off.'}
+          Explore the guest dashboard.
         </h2>
         <p className="max-w-xl text-md text-pretty text-fg-2 sm:text-lg sm:leading-7">
-          {mode === 'demo'
-            ? 'Choose a seeded identity and open its panel. Every provider is simulated, so nothing you do here reaches a real customer.'
-            : 'Sign in with the account your administrator invited you to.'}
+          Find a lead, draft a follow-up, or prepare a quotation with sample data.
         </p>
-        <PrimaryCta mode={mode} />
+        <div className="flex flex-wrap justify-center gap-3">
+          <PrimaryCta mode={mode} />
+          <Button asChild variant="secondary" size="lg"><Link href="/register">Register Your Business</Link></Button>
+        </div>
       </Reveal>
     </section>
   );

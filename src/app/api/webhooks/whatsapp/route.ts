@@ -1,3 +1,4 @@
+import { recordPromoReceipt } from '@/server/services/demo/promo-receipt';
 /**
  * /api/webhooks/whatsapp (T20, plan §9 Webhooks, A34, C14, C9).
  *
@@ -13,7 +14,7 @@
  * transaction (C9); everything else is processed by the worker. Answers 200 quickly.
  */
 import { AuthError, SignatureInvalidError, ValidationError } from '@/lib/errors';
-import { waWebhookSchema } from '@/lib/schemas/webhooks/whatsapp';
+import { waWebhookSchema, waChangeValueSchema } from '@/lib/schemas/webhooks/whatsapp';
 import { safeEqual, verifyHubSignature256 } from '@/server/security/hmac';
 import { RAW_BODY_LIMITS } from '@/server/security/raw-body';
 import { requireKeyRing } from '@/server/security/secrets';
@@ -56,6 +57,18 @@ export const POST = rawRoute({ maxBytes: RAW_BODY_LIMITS.whatsapp }, async ({ re
   }
   const parsed = waWebhookSchema.safeParse(body);
   if (!parsed.success) return reject('INVALID_PAYLOAD', new ValidationError({ code: 'INVALID_PAYLOAD', userMessage: 'The webhook body is not a WhatsApp Business Account notification.' }));
+
+  if (rt.config.mode === 'live' && rt.config.localTest.whatsapp.phoneNumberId) {
+    for (const entry of parsed.data.entry) for (const change of entry.changes) {
+      const value = waChangeValueSchema.safeParse(change.value);
+      if (!value.success || value.data.metadata.phone_number_id !== rt.config.localTest.whatsapp.phoneNumberId) continue;
+      for (const status of value.data.statuses ?? []) {
+        if (['delivered', 'read', 'failed'].includes(status.status)) {
+          await recordPromoReceipt(rt.config.paths.modeDir, 'whatsapp', status.id, status.status === 'failed' ? 'failed' : 'delivered', clock);
+        }
+      }
+    }
+  }
 
   const summary = await receiveWhatsAppWebhook(
     { db: rt.prisma, clock, correlationId },

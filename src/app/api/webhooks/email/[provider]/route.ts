@@ -1,3 +1,5 @@
+import { verifySvixSignature } from '@/server/security/svix';
+import { recordPromoReceipt } from '@/server/services/demo/promo-receipt';
 /**
  * POST /api/webhooks/email/[provider] (T20; R27, M2).
  *  - `demo`: the DEMO email provider (DEMO process only, 404 in LIVE). Events use Resend's event
@@ -26,6 +28,17 @@ const EVENT_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 
 export const POST = rawRoute({ maxBytes: MAX_BYTES }, async ({ req, raw, params, runtime: rt, clock, correlationId }) => {
   const provider = params.provider;
+  if (provider === 'essence-test' && rt.config.mode === 'live') {
+    const verified = verifySvixSignature({ secret: process.env.ESSENCE_RESEND_WEBHOOK_SECRET ?? null,
+      headers: { id: req.headers.get('svix-id'), timestamp: req.headers.get('svix-timestamp'), signature: req.headers.get('svix-signature') }, raw, now: clock.now() });
+    if (!verified.ok) throw new SignatureInvalidError();
+    const event = emailEventSchema.safeParse(JSON.parse(raw.toString('utf8')));
+    if (!event.success) throw new ValidationError({ code: 'INVALID_PAYLOAD', userMessage: 'Invalid delivery event.' });
+    if (['email.delivered', 'email.bounced', 'email.failed'].includes(event.data.type)) {
+      await recordPromoReceipt(rt.config.paths.modeDir, 'email', event.data.data.email_id, event.data.type === 'email.delivered' ? 'delivered' : 'failed', clock);
+    }
+    return json({ received: true });
+  }
   if (provider === 'smtp') {
     throw new NotFoundError({ code: 'EMAIL_PROVIDER_NO_WEBHOOKS', userMessage: EMAIL_PROVIDER_CAPABILITIES.EMAIL_SMTP.disclosure });
   }

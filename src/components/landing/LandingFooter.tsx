@@ -19,7 +19,7 @@ export function LandingFooter({ mode }: { mode: LandingMode }) {
             <ProductMark className="size-8 shrink-0" />
             <Wordmark />
           </Link>
-          <p className="text-sm text-fg-2">Lead capture, scoring, versioned quotes and consent-aware messaging for Indian service businesses.</p>
+          <p className="text-sm text-fg-2">Manage leads, customer conversations, and quotations in one place.</p>
           {mode === 'demo' ? <p className="text-xs text-fg-3">This instance runs in DEMO mode with simulated providers.</p> : null}
         </div>
         <nav aria-label="Footer" className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-12">

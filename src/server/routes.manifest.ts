@@ -75,6 +75,30 @@ const signedIn = (status: number, overrides: Partial<MatrixExpect> = {}): Matrix
 export const ROUTES: readonly RouteEntry[] = [
   // ---- Public and auth pages (T06, T08) -------------------------------------------------------
   {
+    path: '/register', file: 'src/app/register/page.tsx', kind: 'page', owner: 'T06', access: 'public',
+    calls: [{ method: 'GET', expect: all(200) }], crawlAs: ['anonymous'],
+  },
+  {
+    path: '/api/app/leads/manual', file: 'src/app/api/app/leads/manual/route.ts', kind: 'api', owner: 'T29', access: 'session', roles: ['USER'], capability: 'leads.write',
+    calls: [{ method: 'POST', body: {}, expect: signedIn(404, { ownerA: 400 }) }],
+  },
+  {
+    path: '/api/registrations', file: 'src/app/api/registrations/route.ts', kind: 'api', owner: 'T06', access: 'public',
+    calls: [{ method: 'POST', body: {}, expect: all(400) }],
+  },
+  {
+    path: '/api/admin/registrations', file: 'src/app/api/admin/registrations/route.ts', kind: 'api', owner: 'T29', access: 'session', roles: ['SUPER_ADMIN'],
+    calls: [{ method: 'POST', body: { id: 'missing-registration', decision: 'approve' }, expect: signedIn(404) }],
+  },
+  {
+    path: '/guest', file: 'src/app/guest/page.tsx', kind: 'page', owner: 'T06', access: 'public',
+    calls: [{ method: 'GET', expect: all(200) }], crawlAs: ['anonymous'],
+  },
+  {
+    path: '/api/admin/promo', file: 'src/app/api/admin/promo/route.ts', kind: 'api', owner: 'T06', access: 'session', roles: ['SUPER_ADMIN'],
+    calls: [{ method: 'POST', body: { channel: 'email' }, expect: signedIn(404, { superAdmin: 403 }) }],
+  },
+  {
     path: '/login',
     file: 'src/app/(auth)/login/page.tsx',
     kind: 'page',
@@ -241,6 +265,25 @@ export const ROUTES: readonly RouteEntry[] = [
     owner: 'T06',
     access: 'demo-only',
     calls: [{ method: 'POST', body: { persona: fixture('persona.user') }, expect: all(200), note: 'DEMO process; 404 in LIVE (demo-isolation.test.ts)' }],
+  },
+  {
+    path: '/api/demo/enter',
+    file: 'src/app/api/demo/enter/route.ts',
+    kind: 'api',
+    owner: 'T06',
+    access: 'demo-only',
+    calls: [{ method: 'GET', expect: all(307), note: 'DEMO + direct localhost passwordless entry; 404 in LIVE' }],
+  },
+  {
+    path: '/api/demo/promo',
+    file: 'src/app/api/demo/promo/route.ts',
+    kind: 'api',
+    owner: 'T06',
+    access: 'demo-only',
+    calls: [
+      { method: 'GET', expect: all(200), note: 'DEMO + direct localhost promo status; 404 in LIVE' },
+      { method: 'POST', body: { channel: 'email' }, expect: all(422), note: 'DEMO + direct localhost real promo send; 404 in LIVE' },
+    ],
   },
   {
     path: '/api/test/clock',

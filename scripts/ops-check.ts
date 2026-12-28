@@ -33,7 +33,8 @@ async function main() {
   const db = createPrismaClient({ url: config.paths.databaseUrl });
   try {
     const result = await inspectAutomation(db, systemClock, config.mode);
-    console.log(JSON.stringify(result));
+    const activeAdmins = await db.user.count({ where: { globalRole: 'SUPER_ADMIN', status: 'ACTIVE', isDemo: config.mode === 'demo' } });
+    console.log(JSON.stringify({ ...result, activeAdmins }));
     return result.ok ? 0 : 1;
   } finally {
     await db.$disconnect();

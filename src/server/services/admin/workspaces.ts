@@ -155,7 +155,18 @@ export type CreatedWorkspace = {
 };
 
 export async function createWorkspace(ctx: AppCtx, input: CreateWorkspaceInput): Promise<CreatedWorkspace> {
-  const { prisma, adminId } = adminOf(ctx);
+  const { prisma } = adminOf(ctx);
+  try {
+    return await withTx(prisma, tx => createWorkspaceInTx(tx, ctx, input));
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new ConflictError({ code: 'SLUG_TAKEN', userMessage: 'This workspace address is already used. Choose another.' });
+    throw error;
+  }
+}
+
+/** Registration approvals share the workspace transaction and always require owner acceptance. */
+export async function createWorkspaceInTx(tx: Prisma.TransactionClient, ctx: AppCtx, input: CreateWorkspaceInput, requireAcceptance = false): Promise<CreatedWorkspace> {
+  const { adminId } = adminOf(ctx);
   const now = ctx.clock.now();
   const name = input.name.trim();
   const slug = input.slug.trim().toLowerCase();
@@ -165,40 +176,33 @@ export async function createWorkspace(ctx: AppCtx, input: CreateWorkspaceInput):
   if (!isValidTimezone(timezone)) throw rule('TIMEZONE_INVALID', 'Choose a time zone from the IANA list, for example Asia/Kolkata.');
   const slugTaken = () => new ConflictError({ code: 'SLUG_TAKEN', userMessage: `The slug "${slug}" is already used by another workspace. Choose another.` });
 
-  try {
-    return await withTx(prisma, async (tx) => {
-      if (await tx.workspace.findUnique({ where: { slug }, select: { id: true } })) throw slugTaken();
-      const existingOwner = await findClientUserForOwnership(tx, ctx, input.ownerEmail);
+  if (await tx.workspace.findUnique({ where: { slug }, select: { id: true } })) throw slugTaken();
+  const existingOwner = await findClientUserForOwnership(tx, ctx, input.ownerEmail);
 
-      const ws = await tx.workspace.create({ data: { slug, name, mode: dbMode(ctx.mode), planLabel, timezone, status: 'ACTIVE', createdAt: now }, select: { id: true, slug: true, name: true } });
-      await tx.workspaceSettings.create({ data: { workspaceId: ws.id, ...defaultWorkspaceSettings({ name }), updatedAt: now, updatedBy: adminId } });
-      await tx.scoringConfigVersion.create({
-        data: { workspaceId: ws.id, version: 1, weights: DEFAULT_SCORING_CONFIG as unknown as Prisma.InputJsonValue, active: true, createdBy: adminId, createdAt: now },
-      });
-      await tx.pipelineConfigVersion.create({
-        data: { workspaceId: ws.id, version: 1, graph: DEFAULT_PIPELINE_GRAPH as unknown as Prisma.InputJsonValue, approvalMode: DEFAULT_PIPELINE_APPROVAL_MODE, active: true, createdBy: adminId, createdAt: now },
-      });
-      await recordAudit(tx, ctx, {
-        action: 'workspace.create',
-        targetType: 'Workspace',
-        targetId: ws.id,
-        workspaceId: ws.id,
-        crossWorkspace: true,
-        reason: input.reason,
-        summary: { fields: ['workspace', 'settings', 'scoringConfigVersion', 'pipelineConfigVersion'], planLabel, timezone, owner: existingOwner ? 'membership' : 'invite' },
-      });
+  const ws = await tx.workspace.create({ data: { slug, name, mode: dbMode(ctx.mode), planLabel, timezone, status: 'ACTIVE', createdAt: now }, select: { id: true, slug: true, name: true } });
+  await tx.workspaceSettings.create({ data: { workspaceId: ws.id, ...defaultWorkspaceSettings({ name }), updatedAt: now, updatedBy: adminId } });
+  await tx.scoringConfigVersion.create({
+    data: { workspaceId: ws.id, version: 1, weights: DEFAULT_SCORING_CONFIG as unknown as Prisma.InputJsonValue, active: true, createdBy: adminId, createdAt: now },
+  });
+  await tx.pipelineConfigVersion.create({
+    data: { workspaceId: ws.id, version: 1, graph: DEFAULT_PIPELINE_GRAPH as unknown as Prisma.InputJsonValue, approvalMode: DEFAULT_PIPELINE_APPROVAL_MODE, active: true, createdBy: adminId, createdAt: now },
+  });
+  await recordAudit(tx, ctx, {
+    action: 'workspace.create',
+    targetType: 'Workspace',
+    targetId: ws.id,
+    workspaceId: ws.id,
+    crossWorkspace: true,
+    reason: input.reason,
+    summary: { fields: ['workspace', 'settings', 'scoringConfigVersion', 'pipelineConfigVersion'], planLabel, timezone, owner: existingOwner && !requireAcceptance ? 'membership' : 'invite' },
+  });
 
-      if (existingOwner) {
-        const granted = await setMembershipInTx(tx, ctx, { user: existingOwner, workspace: ws, membershipRole: 'OWNER', reason: input.reason });
-        return { workspace: ws, owner: { kind: 'membership' as const, email: existingOwner.email, userId: existingOwner.id, revokedSessions: granted.revokedSessions } };
-      }
-      const issued = await createInviteInTx(tx, ctx, { email: input.ownerEmail, globalRole: 'USER', membershipRole: 'OWNER', workspace: ws, reason: input.reason });
-      return { workspace: ws, owner: { kind: 'invite' as const, email: issued.invite.email, inviteId: issued.invite.id, token: issued.token, expiresAt: issued.invite.expiresAt } };
-    });
-  } catch (error) {
-    if (isUniqueViolation(error)) throw slugTaken();
-    throw error;
+  if (existingOwner && !requireAcceptance) {
+    const granted = await setMembershipInTx(tx, ctx, { user: existingOwner, workspace: ws, membershipRole: 'OWNER', reason: input.reason });
+    return { workspace: ws, owner: { kind: 'membership' as const, email: existingOwner.email, userId: existingOwner.id, revokedSessions: granted.revokedSessions } };
   }
+  const issued = await createInviteInTx(tx, ctx, { email: input.ownerEmail, globalRole: 'USER', membershipRole: 'OWNER', workspace: ws, reason: input.reason }, requireAcceptance);
+  return { workspace: ws, owner: { kind: 'invite' as const, email: issued.invite.email, inviteId: issued.invite.id, token: issued.token, expiresAt: issued.invite.expiresAt } };
 }
 
 // ---- Plan label --------------------------------------------------------------------------------

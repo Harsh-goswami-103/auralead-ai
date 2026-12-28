@@ -34,6 +34,7 @@ export function ModeBanner(props: { mode: 'demo' | 'live'; outboundPaused?: bool
           <span className="truncate">
             <span className="font-semibold tracking-wide text-demo">DEMO MODE:</span> simulated providers<span className="hidden sm:inline">, no messages leave this app</span>.
           </span>
+          <a href="/guest" className="shrink-0 underline underline-offset-2">All demo tools</a>
         </div>
       ) : null}
       {props.outboundPaused ? (

@@ -107,6 +107,7 @@ describe('RateLimiter token bucket (C6, ADR-12)', () => {
 describe('plan §9 policies', () => {
   it('match the documented limits', () => {
     expect(RATE_LIMIT_POLICIES).toEqual({
+      registration: { limit: 8, windowMs: 3_600_000 },
       loginIp: { limit: 5, windowMs: 60_000 },
       loginEmail: { limit: 5, windowMs: 60_000 },
       inviteReset: { limit: 10, windowMs: 3_600_000 },

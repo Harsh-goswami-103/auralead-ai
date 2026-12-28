@@ -32,7 +32,7 @@ import { getPageContext } from '@/server/auth/page-context';
 import { getQuoteDetail, getQuoteEditorCatalog, serializeCatalog, type QuoteDetail } from '@/server/services/quotes/versioning';
 import { QuoteSharePanel } from '@/components/approvals/QuoteSharePanel';
 import { loadQuoteShareEvidence } from '@/server/services/quotes/manual-send';
-import { QuoteActions } from '../quote-actions';
+import { QuoteActions, DownloadQuotation } from '../quote-actions';
 import { QUOTE_STATUS_VOCABULARY, QuoteStatusBadge } from '../quote-status';
 import { deriveStatusHistory, QuoteStatusHistory } from '../status-history';
 
@@ -208,6 +208,7 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
       <PageHeader
         eyebrow="Quotation"
         title={detail.quote.number}
+        actions={<DownloadQuotation quoteId={detail.quote.id} number={detail.quote.number} versionNo={detail.quote.currentVersionNo} />}
         description={
           <span className="flex flex-col gap-2">
             <span className="flex flex-wrap items-center gap-2">

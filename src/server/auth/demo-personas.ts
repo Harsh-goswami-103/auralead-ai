@@ -8,6 +8,7 @@
  * does not start with "Workspace owner", so a /^Workspace owner/ match still names one persona.
  */
 import type { GlobalRole, Prisma } from '@/generated/prisma/client';
+import { PANEL_FOR_ROLE } from '@/lib/domain/dashboard-access';
 
 export const DEMO_PERSONAS = {
   user: { email: 'owner@demo.auralead.test', label: 'Workspace owner', globalRole: 'USER', home: '/dashboard/user' },
@@ -21,9 +22,7 @@ export const DEMO_PERSONA_KEYS = Object.keys(DEMO_PERSONAS) as [DemoPersona, ...
 
 /** The landing panel for a role (used after login and persona switches). */
 export function homeForRole(role: GlobalRole): string {
-  if (role === 'SUPER_ADMIN') return '/dashboard/admin';
-  if (role === 'EMPLOYEE') return '/dashboard/employee';
-  return '/dashboard/user';
+  return '/dashboard/' + PANEL_FOR_ROLE[role];
 }
 
 export class SeedTargetError extends Error {

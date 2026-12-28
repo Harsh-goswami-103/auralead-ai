@@ -16,6 +16,11 @@
  * flare; disabled accounts turn danger only when there are any), then links to the admin tools.
  * Values are final from the first frame. The word "Running" appears once (the worker state).
  */
+import { registrationQueue } from '@/server/services/admin/registrations';
+import { RegistrationQueue } from '@/components/admin/RegistrationQueue';
+import { AdvertisementEditor } from '@/components/admin/AdvertisementEditor';
+import { deliveryStatus } from '@/server/services/demo/promo-receipt';
+import { getLocalPromoStatus } from '@/server/services/demo/promo-send';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -95,6 +100,7 @@ export default async function AdminHomePage() {
   const page = await getPageContext();
   if (!page) redirect('/login');
   const { config } = getRuntime();
+  const promo = config.mode === 'live' && page.ctx.actor?.role === 'SUPER_ADMIN' ? getLocalPromoStatus(config) : null;
   const home = await loadPlatformMetrics(page.ctx, {
     envOutboundPaused: config.outboundPaused,
     lockFile: config.paths.outboundLockFile,
@@ -115,6 +121,19 @@ export default async function AdminHomePage() {
         actions={<RefreshButton />}
       />
 
+      <RegistrationQueue mode={config.mode} queue={await registrationQueue(page.ctx)} />
+      {promo && <details className="space-y-3 rounded-xl border border-border-subtle bg-bg-1 p-5">
+        <summary className="cursor-pointer font-semibold">Promotional message tests</summary>
+        <AdvertisementEditor csrfToken={page.csrfToken} promo={promo.promo}
+          ready={{
+            email: promo.email.ready && !home.outboundPaused,
+            whatsapp: promo.whatsapp.ready && !!promo.whatsapp.templateName && !!process.env.LOCAL_TEST_WA_BUSINESS_ACCOUNT_ID && !home.outboundPaused,
+          }}
+          status={{
+            email: await deliveryStatus(config.paths.modeDir, 'email'),
+            whatsapp: await deliveryStatus(config.paths.modeDir, 'whatsapp'),
+          }} />
+      </details>}
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         <Reveal delay={0.06} className="flex min-w-0">
           <SectionCard

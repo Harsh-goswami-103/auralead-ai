@@ -7,7 +7,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -61,6 +61,7 @@ export async function createTestDb(options: { label?: string; migrate?: boolean 
   const dir = path.join(os.tmpdir(), `auralead-test-${runId}`);
   await mkdir(dir, { recursive: true });
   const file = path.join(dir, 'app.db');
+  await writeFile(file, '', { flag: 'wx' });
   const url = toSqliteFileUrl(file);
   if (options.migrate !== false) await migrateDeploy(url);
 

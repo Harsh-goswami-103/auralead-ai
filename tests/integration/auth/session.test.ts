@@ -65,6 +65,42 @@ describe('passwords', () => {
   });
 });
 
+describe('homepage role selection', () => {
+  const signIn = (email: string, panel: string, password = PASSWORD) =>
+    loginPOST(makeRequest('/api/app/auth/login', { body: { email, password, panel } }), noParams);
+  const accounts = [
+    ['admin@example.test', 'admin'],
+    ['owner@alpha.test', 'user'],
+    ['employee@example.test', 'employee'],
+  ] as const;
+  it.each(accounts)('limits %s to the assigned panel', async (email, assigned) => {
+    useRuntime(db, testConfig('live'));
+    const before = await db.session.count();
+    const loginState = () => db.user.findUniqueOrThrow({ where: { email }, select: { lastLoginAt: true, failedLoginCount: true } });
+    const original = await loginState();
+    for (const [, panel] of accounts) {
+      if (panel === assigned) continue;
+      const denied = await signIn(email, panel);
+      expect(denied.status).toBe(403);
+      expect(denied.headers.get('set-cookie')).toBeNull();
+    }
+    expect(await db.session.count()).toBe(before);
+    expect(await loginState()).toEqual(original);
+    const success = await signIn(email, assigned);
+    expect(success.status).toBe(200);
+    expect((await success.json()).redirectTo).toBe('/dashboard/' + assigned);
+    expect(cookieFrom(success)).toBeTruthy();
+  });
+  it('rejects arbitrary targets, demo accounts and incorrect passwords before issuing any session', async () => {
+    useRuntime(db, testConfig('live'));
+    const before = await db.session.count();
+    expect((await signIn('owner@alpha.test', 'https://example.com')).status).toBe(400);
+    expect((await signIn('demo-owner@alpha.test', 'user')).status).toBe(401);
+    expect((await signIn('employee@example.test', 'admin', 'wrong')).status).toBe(401);
+    expect(await db.session.count()).toBe(before);
+  });
+});
+
 describe('session storage and cookie', () => {
   it('stores only the sha256 of a 32-byte token', async () => {
     const { token, session } = await createSession(db, {

@@ -15,6 +15,7 @@
  * "As of" line, the KPI tiles beside the decorative Aura tile from 1440px (aria-hidden, no data),
  * then "Needs you" and the funnel beside the activity feed. Every grid column has a zero minimum.
  */
+import { OwnerGuide } from '@/components/registration/OwnerGuide';
 import { ReviewWork } from '@/components/approvals/ReviewWork';
 import { listReviewWork, recentContactMatches } from '@/server/services/leads/review-work';
 import { listDraftExceptions } from '@/server/services/pipeline/review';
@@ -67,10 +68,10 @@ function moneyState(o: WidgetOutcome<MoneyMetric>, hint: (n: number) => ReactNod
   return o.ok ? { ok: true, value: formatINR(o.value.paise), hint: hint(o.value.count) } : o;
 }
 
-export default async function UserHomePage() {
+export default async function UserHomePage({ searchParams }: { searchParams?: Promise<{ import?: string }> } = {}) {
   const page = await getPageContext();
   if (!page) redirect('/login');
-  const { logger } = getRuntime();
+  const { config, logger } = getRuntime();
   const cc = await loadClientCommandCenter(page.ctx, {
     onWidgetError: (widget, err) => logger.error({ err, widget, correlationId: page.ctx.correlationId }, 'command center widget failed'),
   });
@@ -110,6 +111,8 @@ export default async function UserHomePage() {
           </>
         }
       />
+
+      {await OwnerGuide({ ctx: page.ctx, storageDir: config.paths.storageDir, importId: (await searchParams)?.import })}
 
       <section aria-label="Key numbers" className="grid grid-cols-1 gap-4 min-[1440px]:grid-cols-[minmax(0,1fr)_22rem]">
         <Stagger className="grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 md:grid-cols-3">

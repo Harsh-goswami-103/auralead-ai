@@ -16,6 +16,7 @@
  */
 import { DbOffsetClock, isTestClockAllowed, systemClock, type Clock } from '@/lib/clock';
 import { ConfigError, parseConfig, type AppConfig, type ParseConfigOptions } from '@/lib/config';
+import { currentGuest } from '@/lib/guest-context';
 import { ensureEnvLoaded } from '@/lib/env-load';
 import { createLogger, type Logger } from '@/lib/logger';
 import type { PrismaClient } from '@/generated/prisma/client';
@@ -97,6 +98,10 @@ type Holder = { [KEY]?: Runtime };
 const holder = globalThis as Holder;
 
 export function getRuntime(): Runtime {
+  const guest = currentGuest<Runtime>();
+  if (guest) return guest;
+  // Fail closed if a hosted request ever loses its async context. The seed is never a shared database.
+  if (process.env.AURALEAD_GUEST_SERVER === '1') throw new BootError(['Missing guest session']);
   const existing = holder[KEY];
   if (existing) return existing;
   ensureEnvLoaded();

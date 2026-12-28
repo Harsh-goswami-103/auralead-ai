@@ -22,6 +22,7 @@ export type RateLimitDecision = {
 
 /** Plan §9 limits. Keys are composed by callers, e.g. `ip:<addr>`, `email:<addr>`, `key:<id>`. */
 export const RATE_LIMIT_POLICIES = {
+  registration: { limit: 8, windowMs: 3_600_000 },
   loginIp: { limit: 5, windowMs: 60_000 },
   loginEmail: { limit: 5, windowMs: 60_000 },
   inviteReset: { limit: 10, windowMs: 3_600_000 },

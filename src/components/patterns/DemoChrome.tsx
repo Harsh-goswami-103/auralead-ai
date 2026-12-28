@@ -14,6 +14,7 @@
  * and carry no live region; the list's buttons are the content.
  */
 import dynamic from 'next/dynamic';
+import type { PanelKey } from '@/lib/domain/dashboard-access';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function PersonaListPlaceholder() {
@@ -46,6 +47,6 @@ export function DemoRoleSwitcher() {
 }
 
 /** Seeded-identity sign-in for /login in DEMO; null in a LIVE build. */
-export function DemoPersonaSignIn() {
-  return LazyDemoPersonaList ? <LazyDemoPersonaList /> : null;
+export function DemoPersonaSignIn({ panel }: { panel?: PanelKey }) {
+  return LazyDemoPersonaList ? <LazyDemoPersonaList panel={panel} /> : null;
 }

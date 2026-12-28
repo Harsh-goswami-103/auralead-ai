@@ -77,6 +77,7 @@ export const REQUIRED_TENANT_MODELS = [
 
 /** Tenant models whose workspaceId is nullable (system rows). Scoped access still filters by workspace. */
 export const NULLABLE_TENANT_MODELS: ReadonlySet<Prisma.ModelName> = new Set<Prisma.ModelName>([
+  'BusinessRegistration',
   'Invite',
   'WebhookEvent',
   'WebhookRejection',

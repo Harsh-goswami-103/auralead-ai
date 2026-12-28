@@ -1,10 +1,11 @@
 /**
  * POST /api/app/auth/login: email + password (ADR-11). Rate limited per IP and per email
- * (in-process, C6) before the password check; lockout is persisted on User. Every failure is the
- * same 401. Success rotates the session (the presented one is revoked) and returns the panel to
+ * (in-process, C6) before the password check; lockout is persisted on User. Invalid credentials
+ * always return the same 401. Success rotates the session and returns the panel to
  * open plus the CSRF token for the new session.
  */
 import { z } from 'zod';
+import { PANEL_KEYS } from '@/lib/domain/dashboard-access';
 import { homeForRole } from '@/server/auth/demo-personas';
 import { issueSession } from '@/server/auth/issue';
 import { authenticate, normalizeEmail } from '@/server/auth/login';
@@ -18,6 +19,7 @@ export const dynamic = 'force-dynamic';
 const Body = z.object({
   email: z.string().trim().min(3).max(320),
   password: z.string().min(1).max(1024),
+  panel: z.enum(PANEL_KEYS).optional(),
 });
 
 function emailKey(body: unknown): string | null {

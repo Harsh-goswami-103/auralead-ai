@@ -238,6 +238,91 @@ test('LIVE: the first administrator onboards a workspace owner by link and reset
   writeFileSync(onboardedFile(app), JSON.stringify(onboarded));
 });
 
+test('LIVE: homepage role buttons, assigned dashboards and cross-role refusals', async ({ browser }, testInfo) => {
+  test.setTimeout(180_000);
+  const app = liveApp();
+  let done = readOnboarded(app);
+  if (!done) {
+    done = await onboard(browser, app, 'roles');
+    writeFileSync(onboardedFile(app), JSON.stringify(done));
+  }
+  const employee = 'operator@e2e-live.example';
+  const operatorPassword = 'operator long passphrase 2026';
+  const roles = [
+    { label: 'Super Admin', panel: 'admin', email: ADMIN_EMAIL, password: ADMIN_PASSWORD, title: 'Global metrics' },
+    { label: 'Business Owner / Client', panel: 'user', email: done.ownerEmail, password: 'meera second long passphrase', title: done.name },
+    { label: 'Employee / Operator', panel: 'employee', email: employee, password: operatorPassword, title: 'Assignments' },
+  ];
+  const select = async (page: Page, label: string) => {
+    await page.goto('/');
+    const link = page.getByRole('link', { name: label, exact: true });
+    await expect(link).toBeInViewport();
+    await link.click();
+  };
+  // The projects share a rate-limited server. Exercise password sign-in once per server.
+  const completed = path.join(app.dataDir, 'e2e-role-sign-ins.checked');
+  const first = !existsSync(completed);
+  if (first) {
+    const admin = await browser.newContext({ baseURL: app.baseURL, storageState: done.storageState });
+    const people = await admin.newPage();
+    await people.goto('/dashboard/admin/people');
+    const invite = people.locator('form').filter({ has: people.getByLabel('Invite as') });
+    await invite.getByLabel('Invite as').selectOption('EMPLOYEE');
+    await invite.getByLabel('Email address').fill(employee);
+    await invite.getByLabel(/Reason/).fill('Test operator role sign-in');
+    await invite.getByRole('button', { name: 'Create invite link' }).click();
+    const link = await people.getByLabel('Invite link', { exact: true }).inputValue();
+    const joiner = await browser.newContext({ baseURL: app.baseURL });
+    const join = await joiner.newPage();
+    await join.goto(link);
+    await join.getByLabel('Your name').fill('Operator Example');
+    await join.getByLabel('Password').fill(operatorPassword);
+    await join.getByRole('button', { name: 'Join' }).click();
+    await join.waitForURL('**/dashboard/employee');
+    await joiner.close();
+    await admin.close();
+  }
+  for (const [i, account] of roles.entries()) {
+    const context = await browser.newContext({ baseURL: app.baseURL, viewport: testInfo.project.use.viewport ?? undefined });
+    const page = await context.newPage();
+    page.setDefaultTimeout(12_000);
+    await select(page, account.label);
+    await page.waitForURL(app.baseURL + '/login?panel=' + account.panel);
+    await expect(page.getByText(account.label, { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Email')).toBeVisible();
+    await expect(page.locator('[data-demo-role-switcher]')).toHaveCount(0);
+    if (first) {
+      const enter = async (email: string, password: string) => {
+        await page.getByLabel('Email').fill(email);
+        await page.getByLabel('Password').fill(password);
+        await page.getByRole('button', { name: 'Sign in' }).click();
+      };
+      if (account.panel === 'admin') {
+        await enter(roles[1]!.email, roles[1]!.password);
+        await expect(page.locator('form').getByRole('alert')).toContainText('does not have access');
+        expect((await context.cookies()).some(c => c.name.includes('aura_session'))).toBe(false);
+      }
+      await enter(account.email, account.password);
+      await page.waitForURL('**/dashboard/' + account.panel);
+      await expect(page.getByRole('heading', { level: 1, name: account.title })).toBeVisible();
+      await select(page, account.label);
+      await page.waitForURL('**/dashboard/' + account.panel);
+      await select(page, roles[(i + 1) % roles.length]!.label);
+      await expect(page.getByText(/Your current account does not have access/)).toBeVisible();
+      await page.getByRole('link', { name: 'Open my dashboard' }).click();
+      await page.waitForURL('**/dashboard/' + account.panel);
+      for (const other of roles) {
+        if (other.panel === account.panel) continue;
+        const denied = await page.goto('/dashboard/' + other.panel);
+        expect(denied?.status()).toBe(404);
+        await expect(page.getByRole('heading', { level: 1, name: other.title })).toHaveCount(0);
+      }
+    }
+    await context.close();
+  }
+  if (first) writeFileSync(completed, 'ok');
+});
+
 test('DEMO: the Super admin sees seeded people and workspaces; a role-switcher persona keeps its role', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: /^Super admin/ }).first().click();
@@ -253,4 +338,165 @@ test('DEMO: the Super admin sees seeded people and workspaces; a role-switcher p
   await expect(page.getByRole('heading', { level: 1, name: 'Ananya Sharma' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Change role' })).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText('The DEMO role switcher signs in as this person, so their role and status stay as seeded.').first()).toBeVisible();
+});
+
+test('LIVE: registration, review, owner invitation, price list, channels and first lead', async ({ browser }, testInfo) => {
+  test.setTimeout(150_000);
+  const app = liveApp();
+  const applicant = await browser.newContext({ baseURL: app.baseURL, viewport: { width: 390, height: 844 } });
+  const page = await applicant.newPage();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  page.setDefaultTimeout(12_000);
+  const business = 'Copper Finch ' + Date.now().toString(36);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Register Your Business', exact: true }).first().click();
+  await expect(page.getByText('Step 1 of 6')).toBeVisible();
+  await button('Continue').click();
+  await expect(page.locator('form').getByRole('alert')).toContainText('business name');
+  await page.getByLabel('Business name', { exact: true }).fill(business);
+  await page.getByLabel('Industry').fill('Home goods');
+  await page.getByLabel('Location').fill('Pune');
+  await page.getByLabel('Business description').fill('Handmade linen products.');
+  await button('Continue').click();
+  await page.getByLabel('Owner’s name').fill('Kiran Sen');
+  await page.getByLabel('Email address').fill('hello-' + testInfo.project.name + '-' + Date.now() + '@copper.example');
+  await page.getByLabel('Contact number').fill('+1 202-555-0123');
+  await button('Continue').click();
+  await button('Add product or service').click();
+  await page.getByLabel('Item name').fill('Linen napkins');
+  await page.getByLabel('Price (₹)').fill('275.50');
+  await page.getByLabel('Description (optional)').fill('One set');
+  await button('Add product or service').click();
+  await page.getByRole('combobox').last().selectOption('Service');
+  await page.getByLabel('Item name').last().fill('Gift wrapping');
+  await page.getByLabel('Price (₹)').last().fill('50');
+  await button('Continue').click();
+  await page.getByLabel(/Manual entry/).check();
+  await page.getByLabel(/Excel or CSV/).check();
+  await page.getByLabel(/Google Maps/).check();
+  await button('Continue').click();
+  await page.getByLabel('Email with Resend').check();
+  await page.getByLabel('Sender email address').fill('sales@copper.example');
+  await page.getByLabel('WhatsApp Business', { exact: true }).check();
+  await button('Continue').click();
+  await expect(page.getByText('Step 6 of 6')).toBeVisible();
+  await expect(page.getByText(/Linen napkins/)).toBeVisible();
+  await expect(page.getByText(/Gift wrapping/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await button('Submit registration').click();
+  await expect(page.getByRole('heading', { name: 'Registration request received' })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('/invite/');
+  const prior = readOnboarded(app);
+  const adminContext = await browser.newContext({ baseURL: app.baseURL, storageState: prior?.storageState });
+  const admin = await adminContext.newPage();
+  if (!prior) await signInFirstAdmin(admin, app);
+  await admin.goto('/dashboard/admin');
+  const tests = admin.locator('details').filter({ has: admin.locator('summary', { hasText: 'Promotional message tests' }) });
+  await tests.locator('summary').click();
+  await expect(tests.getByLabel('Advertisement preview')).not.toContainText(/essence[ -]soap/i);
+  await tests.getByRole('button', { name: 'Edit advertisement' }).click();
+  await tests.getByLabel('Advertisement text').fill('Request a quotation for your project.');
+  await tests.getByRole('button', { name: 'Preview advertisement' }).click();
+  await expect(tests.getByLabel('Advertisement preview')).toContainText('Request a quotation for your project.');
+  await tests.getByRole('button', { name: 'Restore template' }).click();
+  await expect(tests.getByRole('button', { name: 'Send test Email' })).toBeDisabled();
+  await tests.getByLabel('Message type').selectOption('whatsapp');
+  await expect(tests.getByRole('button', { name: 'Send test WhatsApp' })).toBeDisabled();
+  await tests.locator('summary').click();
+  await admin.locator('summary').filter({ hasText: business }).click();
+  await admin.getByRole('button', { name: 'Approve', exact: true }).click();
+  await admin.getByRole('button', { name: 'Create workspace and invite' }).click();
+  const box = admin.getByLabel('Owner invite link', { exact: true });
+  await expect(box).toBeVisible();
+  const invitation = await box.inputValue();
+  const beforeScripts = await browser.newContext({ baseURL: app.baseURL, javaScriptEnabled: false });
+  const coldInvite = await beforeScripts.newPage();
+  await coldInvite.goto(invitation);
+  await expect(coldInvite.locator('form')).toHaveAttribute('method', 'post');
+  await expect(coldInvite.getByLabel('Password')).toBeDisabled();
+  await beforeScripts.close();
+  await page.goto(invitation);
+  await page.getByLabel('Your name').fill('Kiran Sen');
+  await page.getByLabel('Password').fill('owner e2e passphrase 2026');
+  await button('Join').click();
+  await page.waitForURL('**/dashboard/user');
+  await expect(page.getByRole('heading', { name: 'Get started with ' + business })).toBeVisible();
+  const slowOwner = await browser.newContext({ baseURL: app.baseURL, javaScriptEnabled: false, storageState: await applicant.storageState() });
+  const coldHome = await slowOwner.newPage();
+  await coldHome.goto('/dashboard/user');
+  await expect(coldHome.getByLabel('Lead email')).toBeDisabled();
+  await expect(coldHome.getByLabel(/From address/).first()).toBeDisabled();
+  await expect(coldHome.locator('form').filter({ has: coldHome.getByLabel('Lead email') })).toHaveAttribute('method', 'post');
+  await slowOwner.close();
+  await page.getByText('Connect email, WhatsApp and lead sources', { exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Resend email' }).click();
+  await expect(page.getByLabel(/From address/).first()).toHaveValue('sales@copper.example');
+  await page.getByText('Add a lead manually', { exact: true }).click();
+  await page.getByLabel('Lead name').fill('Sample Buyer');
+  await page.getByLabel('Lead email').fill('buyer@copper.example');
+  await button('Save lead').click();
+  await expect(page.getByText(/Check the email or phone number/)).toBeVisible();
+  await page.getByLabel('Lead email').fill('buyer@copper.example.com');
+  await button('Save lead').click();
+  await expect(page.getByText(/Lead added\./)).toBeVisible();
+  await page.goto('/dashboard/user/leads');
+  await expect(page.getByText('Sample Buyer').first()).toBeVisible();
+  await page.goto('/dashboard/user/pricing');
+  await expect(page.getByText('Linen napkins').first()).toBeVisible();
+  await expect(page.getByText('Gift wrapping').first()).toBeVisible();
+  await applicant.close();
+  await adminContext.close();
+});
+
+test('DEMO: the form cannot lose an edit before its scripts finish loading', async ({ page }) => {
+  let start!: () => void;
+  const scriptsReady = new Promise<void>(resolve => { start = resolve; });
+  await page.route('**/_next/static/**/*.js', async route => {
+    await scriptsReady;
+    await route.continue();
+  });
+  await page.goto('/register', { waitUntil: 'commit' });
+  const input = page.getByLabel('Business name', { exact: true });
+  try {
+    await expect(input).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Loading form…' })).toBeDisabled();
+  } finally { start(); }
+  await input.fill('Studio North');
+  await page.getByLabel('Industry').fill('Design');
+  await expect(input).toHaveValue('Studio North');
+});
+
+test('DEMO: skip optional settings, edit the review, then reject a practice request', async ({ page }) => {
+  const business = 'Practice Studio ' + Date.now().toString(36);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.goto('/register');
+  await expect(page.getByText(/Practice registration/)).toBeVisible();
+  await page.getByLabel('Business name', { exact: true }).fill(business);
+  await page.getByLabel('Industry').fill('Design');
+  await page.getByLabel('Location').fill('Pune');
+  await page.getByLabel('Business description').fill('Brand design');
+  await button('Continue').click();
+  await page.getByLabel('Owner’s name').fill('Sam Kay');
+  await page.getByLabel('Email address').fill('design@studio.example');
+  await page.getByLabel('Contact number').fill('+12025550111');
+  await button('Continue').click();
+  await button('Skip for now').click();
+  await page.getByLabel(/Google Sheets/).check();
+  await page.getByLabel(/Meta Ads/).check();
+  await button('Continue').click();
+  await button('Skip for now').click();
+  await button('Edit Lead sources').click();
+  await expect(page.getByLabel(/Google Sheets/)).toBeChecked();
+  await page.getByLabel(/Manual entry/).check();
+  await button('Continue').click();
+  await button('Skip for now').click();
+  await expect(page.getByText('Google Sheets, Meta Ads, Manual entry')).toBeVisible();
+  await button('Submit registration').click();
+  await page.getByRole('link', { name: 'Review practice requests' }).click();
+  await page.locator('summary').filter({ hasText: business }).click();
+  await button('Reject').click();
+  await button('Confirm rejection').click();
+  await expect(page.getByText('Request rejected. No workspace was created.')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('summary').filter({ hasText: business })).toHaveCount(0);
 });

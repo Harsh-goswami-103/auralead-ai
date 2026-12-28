@@ -14,6 +14,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { CircleAlert, LoaderCircle } from 'lucide-react';
 import { isSafeRedirect } from '@/components/patterns/api-client';
+import { useFormReady } from '@/components/patterns/use-form-ready';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -43,6 +44,7 @@ export function CredentialForm(props: {
 }) {
   const [error, setError] = useState<FormError | null>(null);
   const [pending, setPending] = useState(false);
+  const ready = useFormReady();
   const baseId = useId();
   const errorId = `${baseId}-error`;
 
@@ -73,7 +75,7 @@ export function CredentialForm(props: {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" aria-describedby={error ? errorId : undefined}>
+    <form method="post" onSubmit={onSubmit} className="flex flex-col gap-4" aria-describedby={error ? errorId : undefined}>
       {props.fields.map((field) => {
         const id = `${baseId}-${field.name}`;
         const hintId = field.hint ? `${id}-hint` : undefined;
@@ -85,6 +87,7 @@ export function CredentialForm(props: {
             <Input
               id={id}
               name={field.name}
+              disabled={!ready}
               type={field.type}
               autoComplete={field.autoComplete}
               minLength={field.minLength}
@@ -116,7 +119,7 @@ export function CredentialForm(props: {
         </p>
       ) : null}
       <GlowFrame className="mt-1 w-full rounded-lg">
-        <Button type="submit" disabled={pending} aria-busy={pending} className="h-11 w-full rounded-lg text-md md:text-base">
+        <Button type="submit" disabled={!ready || pending} aria-busy={!ready || pending} className="h-11 w-full rounded-lg text-md md:text-base">
           {pending ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" /> : null}
           {pending ? props.pendingLabel : props.submitLabel}
         </Button>

@@ -19,6 +19,13 @@ describe('landing page', () => {
   const demo = render('demo');
   const live = render('live');
 
+  it('keeps the public experience independent of any featured sample business', () => {
+    for (const html of [demo, live]) {
+      expect(html).not.toMatch(/essence[ -]soap|preview advertisement|test delivery|open owner dashboard/i);
+      expect(html).toContain('Register Your Business');
+    }
+  });
+
   it('has one h1 with the headline and the landmarks', () => {
     for (const html of [demo, live]) {
       expect(count(html, /<h1[\s>]/g)).toBe(1);
@@ -30,18 +37,32 @@ describe('landing page', () => {
     }
   });
 
-  it('labels the primary CTA by mode and always points it at /login', () => {
+  it('opens the guest dashboard from each primary button', () => {
     const ctas = (html: string) => [...html.matchAll(/<a[^>]*data-landing-cta="primary"[^>]*>(.*?)<\/a>/g)];
     expect(ctas(demo).length).toBeGreaterThanOrEqual(2);
     for (const [tag, inner] of ctas(demo).map((m) => [m[0], m[1]!] as const)) {
-      expect(tag).toContain('href="/login"');
-      expect(text(inner).trim()).toBe('Open live demo');
+      expect(tag).toContain('href="/guest"');
+      expect(text(inner).trim()).toBe('Explore Demo');
     }
     for (const [tag, inner] of ctas(live).map((m) => [m[0], m[1]!] as const)) {
-      expect(tag).toContain('href="/login"');
-      expect(text(inner).trim()).toBe('Sign in');
+      expect(tag).toContain('href="/guest"');
+      expect(text(inner).trim()).toBe('Explore Demo');
     }
     expect(text(live)).not.toContain('Open live demo');
+  });
+
+  it('points each account shortcut at a fixed sign-in panel with its own icon', () => {
+    for (const html of [demo, live]) {
+      for (const [panel, label, icon] of [
+        ['admin', 'Super Admin', 'shield'],
+        ['user', 'Business Owner / Client', 'building-2'],
+        ['employee', 'Employee / Operator', 'user'],
+      ]) {
+        const tag = html.split('href="/login?panel=' + panel + '"')[1]?.split('</a>')[0] ?? '';
+        expect(tag).toContain('lucide-' + icon);
+        expect(tag).toContain(label);
+      }
+    }
   });
 
   it('starts with a skip link to main, before the banner and the nav', () => {
@@ -139,8 +160,9 @@ describe('landing page', () => {
     for (const html of [demo, live]) expect(text(html)).not.toMatch(/scrap/i);
   });
 
-  it('says nothing about demos, simulators or the mode in LIVE (ADR-116)', () => {
-    const t = text(live);
+  it('offers the isolated guest demo on LIVE and keeps simulator notices in DEMO', () => {
+    expect(live).toContain('href="/guest"');
+    const t = text(live).replaceAll('Explore Demo', '');
     expect(t).not.toMatch(/\bdemo|simulat|fictitious|seeded|LIVE mode|DEMO and LIVE/i);
     expect(live).not.toContain('data-mode-chip');
     // The DEMO build keeps its honest notes.

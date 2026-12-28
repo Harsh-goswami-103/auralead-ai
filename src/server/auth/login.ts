@@ -1,7 +1,7 @@
 /**
  * Password authentication with a persisted lockout (C6, ADR-12, plan §9 Auth).
  *
- * Every failure looks the same to the caller (`{ ok: false }`, rendered as one generic 401), and
+ * Every credential failure looks the same to the caller (`{ ok: false }`, rendered as one generic 401), and
  * every path runs exactly one argon2 verification: missing users and users without a password
  * verify against the dummy hash, so response time does not reveal whether an email exists.
  *
@@ -11,6 +11,8 @@
  * lock expires, counting starts again from one.
  */
 import type { AppMode as DbAppMode, Prisma } from '@/generated/prisma/client';
+import { PANEL_FOR_ROLE, type PanelKey } from '@/lib/domain/dashboard-access';
+import { PermissionDeniedError } from '@/lib/errors';
 import { argon2Hasher, type PasswordHasher } from './password';
 import type { SessionUser } from './session';
 
@@ -26,7 +28,7 @@ export function normalizeEmail(email: string): string {
 
 export async function authenticate(
   db: Pick<Prisma.TransactionClient, 'user'>,
-  input: { email: string; password: string },
+  input: { email: string; password: string; panel?: PanelKey },
   deps: AuthenticateDeps,
 ): Promise<AuthenticateResult> {
   const hasher = deps.hasher ?? argon2Hasher;
@@ -53,10 +55,19 @@ export async function authenticate(
     return { ok: false };
   }
 
+  // Check the requested dashboard only after verifying credentials, before recording a login.
+  if (input.panel && (deps.mode !== 'LIVE' || PANEL_FOR_ROLE[user.globalRole] !== input.panel)) {
+    throw new PermissionDeniedError({
+      code: 'PANEL_ACCESS_DENIED',
+      userMessage: 'This account does not have access to that dashboard. Choose your assigned role or use a different account.',
+    });
+  }
   const updated = await db.user.update({
     where: { id: user.id },
     data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now },
     select: { id: true, email: true, name: true, globalRole: true, status: true, isDemo: true },
   });
+  // Do not issue a session if access changed while the password was being checked.
+  if (updated.globalRole !== user.globalRole || updated.status !== 'ACTIVE' || updated.isDemo !== user.isDemo) return { ok: false };
   return { ok: true, user: updated };
 }

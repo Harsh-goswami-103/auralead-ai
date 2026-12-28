@@ -14,7 +14,7 @@ const repoRoot = path.resolve(import.meta.dirname, '../../..');
 /** Models that are the tenant itself or are platform-wide (identity, sessions, singletons). */
 const IDENTITY_ALLOWLIST = new Set(['Workspace', 'User', 'Session', 'PasswordReset', 'SystemSetting', 'TestClock', 'WorkerHeartbeat']);
 /** Models whose workspaceId is nullable by design (system rows, platform invites, unrouted webhooks). */
-const NULLABLE_ALLOWLIST = new Set(['Job', 'JobAttempt', 'AuditEvent', 'WebhookEvent', 'WebhookRejection', 'Invite']);
+const NULLABLE_ALLOWLIST = new Set(['BusinessRegistration', 'Job', 'JobAttempt', 'AuditEvent', 'WebhookEvent', 'WebhookRejection', 'Invite']);
 
 type Field = { name: string; type: string; optional: boolean; list: boolean; attrs: string };
 type Model = { name: string; fields: Field[]; blockAttrs: string[] };

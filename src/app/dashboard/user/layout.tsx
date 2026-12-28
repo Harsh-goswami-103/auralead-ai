@@ -3,9 +3,11 @@
  * answer as any route the actor may not see). The chrome (workspace chip, banners, account) is
  * read through the server context; the browser supplies nothing but the session cookie.
  */
+import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { PanelShell } from '@/components/patterns/PanelShell';
+import { isDirectLocalhostRequest } from '@/lib/local-request';
 import { getPageContext } from '@/server/auth/page-context';
 import { getRuntime } from '@/server/boot';
 import { loadPanelChrome } from '@/server/services/shell/panel-chrome';
@@ -13,10 +15,16 @@ import { loadPanelChrome } from '@/server/services/shell/panel-chrome';
 export const dynamic = 'force-dynamic';
 
 export default async function UserPanelLayout({ children }: { children: ReactNode }) {
+  const { config } = getRuntime();
   const page = await getPageContext();
-  if (!page) redirect('/login');
+  if (!page) {
+    if (config.mode === 'demo' && isDirectLocalhostRequest(await headers(), config.appOrigin)) {
+      redirect('/api/demo/enter?persona=user&next=/dashboard/user');
+    }
+    redirect('/login');
+  }
   if (page.session.user.globalRole !== 'USER') notFound();
-  const chrome = await loadPanelChrome(page.ctx, page.session, { envOutboundPaused: getRuntime().config.outboundPaused, outboundLockFile: getRuntime().config.paths.outboundLockFile });
+  const chrome = await loadPanelChrome(page.ctx, page.session, { envOutboundPaused: config.outboundPaused, outboundLockFile: config.paths.outboundLockFile });
   return (
     <PanelShell panel="user" chrome={chrome} csrfToken={page.csrfToken}>
       {children}

@@ -175,6 +175,10 @@ export async function startApp(opts: StartOptions): Promise<StartedApp> {
     APP_MODE: mode,
     NEXT_PUBLIC_APP_MODE: mode,
     APP_ORIGIN: baseURL,
+    // Never send account invitations or contact real providers in the browser harness.
+    LOCAL_TEST_RESEND_API_KEY: '',
+    LOCAL_TEST_RESEND_FROM: '',
+    OWNER_INVITE_FROM: '',
     AURALEAD_DATA_DIR: path.join(dataDir, 'data'),
     DATABASE_URL: '',
     AURALEAD_TEST_CONTROL: mode === 'demo' ? '1' : '0',

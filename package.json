@@ -11,7 +11,7 @@
     "dev": "next dev",
     "worker": "tsx worker/index.ts",
     "dev:all": "concurrently -n web,worker -c blue,magenta \"npm:dev\" \"npm:worker\"",
-    "build": "prisma generate && next build && tsup --entry.worker worker/index.ts --format esm --platform node --target node22 --out-dir dist --clean",
+    "build": "prisma generate && next build && tsup --entry.worker worker/index.ts --entry.guest-server scripts/guest-server.ts --format esm --platform node --target node22 --out-dir dist --clean",
     "start": "next start",
     "start:worker": "node dist/worker.js",
     "typecheck": "tsc --noEmit",

@@ -42,6 +42,24 @@ test('GET /api/health is 200 on the DEMO build', async ({ request }) => {
   expect(res.headers()['x-request-id']).toBeTruthy();
 });
 
+test('DEMO: homepage role buttons only offer matching sample accounts', async ({ page }) => {
+  for (const [name, panel, accounts] of [
+    ['Super Admin', 'admin', [/^Super admin/]],
+    ['Business Owner / Client', 'user', [/^Workspace owner/, /^Codecraft client/]],
+    ['Employee / Operator', 'employee', [/^Employee/]],
+  ] as const) {
+    await page.goto('/');
+    await page.getByRole('link', { name, exact: true }).click();
+    await page.waitForURL('**/login?panel=' + panel);
+    const options = page.locator('main [data-demo-role-switcher]');
+    await expect(options.getByRole('button')).toHaveCount(accounts.length);
+    for (const label of accounts) await expect(options.getByRole('button', { name: label })).toBeVisible();
+    await expect(page.getByLabel('Password')).toHaveCount(0);
+    await options.getByRole('button').first().click();
+    await page.waitForURL('**/dashboard/' + panel);
+  }
+});
+
 test('the role switcher opens each panel with seeded data', async ({ page }) => {
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Open the demo' })).toBeVisible();

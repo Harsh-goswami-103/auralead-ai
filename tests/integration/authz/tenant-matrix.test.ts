@@ -101,6 +101,7 @@ async function run(entry: RouteEntry, call: RouteCall, actor: MatrixActor, varia
     pageHeaders.current = headers;
     return invokePage(entry.file, params);
   }
+  headers.set('host', url.host);
   const unsafe = !SAFE.has(call.method);
   let body: string | undefined;
   if (unsafe) {

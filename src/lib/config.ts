@@ -9,6 +9,7 @@
  * Issues never include the offending value, so secrets are not echoed into logs.
  */
 import os from 'node:os';
+import { currentGuest } from './guest-context';
 import { z } from 'zod';
 import { ensureEnvLoaded } from './env-load';
 import { resolvePaths, type AppMode, type ResolvedPaths } from './paths';
@@ -61,9 +62,32 @@ const rawSchema = z.object({
   AUTH_COOKIE_INSECURE_DEV: flag('AUTH_COOKIE_INSECURE_DEV'),
   SEED_NOW: opt(z.iso.datetime({ offset: true })),
   LOG_LEVEL: z.preprocess(blankToUndefined, z.enum(LOG_LEVELS).default('info')),
+  // Optional local practice mode test recipient and provider overrides (never committed; DEMO + localhost only).
+  LOCAL_TEST_RECIPIENT_NAME: opt(z.string().max(120)),
+  LOCAL_TEST_RECIPIENT_EMAIL: opt(z.string().max(254)),
+  LOCAL_TEST_RECIPIENT_WHATSAPP: opt(z.string().max(32)),
+  LOCAL_TEST_SMTP_HOST: z.preprocess(blankToUndefined, z.string().max(253).default('smtp.gmail.com')),
+  LOCAL_TEST_SMTP_PORT: z.preprocess(blankToUndefined, z.coerce.number().int().min(1).max(65535).default(587)),
+  LOCAL_TEST_SMTP_USER: opt(z.string().max(254)),
+  LOCAL_TEST_SMTP_PASSWORD: opt(z.string().max(512)),
+  LOCAL_TEST_SMTP_FROM: opt(z.string().max(254)),
+  LOCAL_TEST_RESEND_API_KEY: opt(z.string().max(512)),
+  LOCAL_TEST_RESEND_FROM: opt(z.string().max(254)),
+  LOCAL_TEST_WA_PHONE_NUMBER_ID: opt(z.string().max(64)),
+  LOCAL_TEST_WA_ACCESS_TOKEN: opt(z.string().max(2048)),
+  LOCAL_TEST_WA_GRAPH_VERSION: opt(z.string().regex(/^v\d+\.\d+$/, { error: 'must look like v24.0' })),
+  LOCAL_TEST_WA_TEMPLATE_NAME: opt(z.string().max(512)),
+  LOCAL_TEST_WA_TEMPLATE_LANG: z.preprocess(blankToUndefined, z.string().max(32).default('en_US')),
 });
 
 export type CredentialKeyRing = { activeKid: string; keys: Record<string, Buffer> };
+
+export type LocalTestConfig = {
+  recipient: { name: string | null; email: string | null; whatsapp: string | null };
+  smtp: { host: string; port: number; username: string | null; password: string | null; fromAddress: string | null };
+  resend: { apiKey: string | null; fromAddress: string | null };
+  whatsapp: { phoneNumberId: string | null; accessToken: string | null; graphVersion: string | null; templateName: string | null; templateLanguage: string };
+};
 
 export type AppConfig = {
   mode: AppMode;
@@ -77,6 +101,7 @@ export type AppConfig = {
   seedNow: Date | null;
   testControl: { enabled: boolean; token: string | null };
   meta: { appSecret: string | null; verifyToken: string | null; graphVersion: string | null; marketingVersion: string | null };
+  localTest: LocalTestConfig;
   secrets: {
     sessionSecret: string | null;
     shareNonceKey: string | null;
@@ -195,6 +220,31 @@ export function parseConfig(env: Record<string, string | undefined>, options: Pa
       graphVersion: r.META_GRAPH_VERSION ?? null,
       marketingVersion: r.META_MARKETING_VERSION ?? null,
     },
+    localTest: {
+      recipient: {
+        name: r.LOCAL_TEST_RECIPIENT_NAME?.trim() || null,
+        email: r.LOCAL_TEST_RECIPIENT_EMAIL?.trim() || null,
+        whatsapp: r.LOCAL_TEST_RECIPIENT_WHATSAPP?.trim() || null,
+      },
+      smtp: {
+        host: r.LOCAL_TEST_SMTP_HOST.trim(),
+        port: r.LOCAL_TEST_SMTP_PORT,
+        username: r.LOCAL_TEST_SMTP_USER?.trim() || null,
+        password: r.LOCAL_TEST_SMTP_PASSWORD ?? null,
+        fromAddress: r.LOCAL_TEST_SMTP_FROM?.trim() || r.LOCAL_TEST_SMTP_USER?.trim() || null,
+      },
+      resend: {
+        apiKey: r.LOCAL_TEST_RESEND_API_KEY?.trim() || null,
+        fromAddress: r.LOCAL_TEST_RESEND_FROM?.trim() || null,
+      },
+      whatsapp: {
+        phoneNumberId: r.LOCAL_TEST_WA_PHONE_NUMBER_ID?.trim() || null,
+        accessToken: r.LOCAL_TEST_WA_ACCESS_TOKEN?.trim() || null,
+        graphVersion: r.LOCAL_TEST_WA_GRAPH_VERSION?.trim() || r.META_GRAPH_VERSION || null,
+        templateName: r.LOCAL_TEST_WA_TEMPLATE_NAME?.trim() || null,
+        templateLanguage: r.LOCAL_TEST_WA_TEMPLATE_LANG.trim() || 'en_US',
+      },
+    },
     secrets: {
       sessionSecret: r.SESSION_SECRET ?? null,
       shareNonceKey: r.SHARE_NONCE_KEY ?? null,
@@ -235,6 +285,8 @@ let cached: AppConfig | null = null;
 
 /** Loads `.env` (real env wins) and returns the validated process config, memoized. */
 export function getConfig(): AppConfig {
+  const guest = currentGuest();
+  if (guest) return guest.config;
   if (cached) return cached;
   ensureEnvLoaded();
   cached = parseConfig(process.env);

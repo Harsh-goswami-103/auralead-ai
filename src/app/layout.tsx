@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: { default: 'AuraLead AI', template: '%s | AuraLead AI' },
-  description: 'Lead capture, scoring, versioned quotes and consent-aware messaging for Indian service businesses.',
+  description: 'Manage leads, customer conversations, and quotations in one place.',
 };
 
 export const viewport: Viewport = {

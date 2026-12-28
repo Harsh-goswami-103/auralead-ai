@@ -302,12 +302,20 @@ export type IssuedInvite = {
  * address that already has an account, retires earlier pending invites to the same address, and
  * audits `invite.create` without the address or the token.
  */
-export async function createInviteInTx(tx: Tx, ctx: AppCtx, input: InviteInput & { workspace: WorkspaceRef | null }): Promise<IssuedInvite> {
+export async function createInviteInTx(tx: Tx, ctx: AppCtx, input: InviteInput & { workspace: WorkspaceRef | null }, registration = false): Promise<IssuedInvite> {
   const { adminId } = adminOf(ctx);
   const now = ctx.clock.now();
   const email = normalizeEmail(input.email);
   const existing = await tx.user.findUnique({ where: { email }, select: { id: true } });
-  if (existing) throw new ConflictError({ code: 'EMAIL_IN_USE', userMessage: 'This email already has an account. Change their access on their People page instead of inviting them.' });
+  if (registration) {
+    // Do not retire a pending staff or workspace invite on the strength of a public application.
+    if (input.globalRole !== 'USER' || input.membershipRole !== 'OWNER' || !input.workspace) throw new NotFoundError();
+    await findClientUserForOwnership(tx, ctx, email);
+    if (await tx.invite.findFirst({ where: { email, redeemedAt: null, expiresAt: { gt: now } }, select: { id: true } })) {
+      throw new ConflictError({ code: 'PENDING_INVITE', userMessage: 'An invitation is already pending for this owner. Wait for them to accept it before approving.' });
+    }
+  }
+  if (existing && !registration) throw new ConflictError({ code: 'EMAIL_IN_USE', userMessage: 'This email already has an account. Change their access on their People page instead of inviting them.' });
   const superseded = await tx.invite.updateMany({ where: { email, redeemedAt: null, expiresAt: { gt: now } }, data: { expiresAt: now } });
   const membershipRole = input.workspace ? (input.membershipRole ?? null) : null;
   const { token, invite } = await createInvite(tx, { email, globalRole: input.globalRole, workspaceId: input.workspace?.id ?? null, membershipRole, createdBy: adminId, now });

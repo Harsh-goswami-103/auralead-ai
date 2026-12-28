@@ -23,6 +23,7 @@
  * "Demo identities" heading.
  */
 import { usePathname } from 'next/navigation';
+import type { PanelKey } from '@/lib/domain/dashboard-access';
 import { useId, useState, type CSSProperties } from 'react';
 import { ArrowRight, Building2, Check, ChevronUp, Globe, Headset, LoaderCircle, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -136,13 +137,13 @@ function PersonaButton(props: { persona: (typeof SWITCHER_PERSONAS)[number]; onP
   );
 }
 
-function PersonaButtons(props: { onPick: (key: PersonaKey) => void; pending: PersonaKey | null; active: PersonaKey | null; large?: boolean }) {
+function PersonaButtons(props: { onPick: (key: PersonaKey) => void; pending: PersonaKey | null; active: PersonaKey | null; large?: boolean; panel?: PanelKey }) {
   const large = Boolean(props.large);
   if (large) {
     // /login: the cards rise in one after another when the list mounts (static under reduced motion).
     return (
       <Stagger as="ul" step="list" delay={0} className="flex flex-col gap-2.5">
-        {SWITCHER_PERSONAS.map((p) => (
+        {SWITCHER_PERSONAS.filter(p => !props.panel || p.home === '/dashboard/' + props.panel).map((p) => (
           <StaggerItem key={p.key} as="li">
             <PersonaButton persona={p} onPick={props.onPick} pending={props.pending} active={props.active} large />
           </StaggerItem>
@@ -215,11 +216,11 @@ export function RoleSwitcher() {
 }
 
 /** The DEMO sign-in list on /login ("demo shows seeded identities only", 06-design §11.2.1). */
-export function DemoPersonaList() {
+export function DemoPersonaList({ panel }: { panel?: PanelKey } = {}) {
   const { pending, error, switchTo } = useSwitch();
   return (
     <div data-demo-role-switcher className="flex flex-col gap-2">
-      <PersonaButtons onPick={(k) => void switchTo(k)} pending={pending} active={null} large />
+      <PersonaButtons onPick={(k) => void switchTo(k)} pending={pending} active={null} large panel={panel} />
       <ErrorLine error={error} />
     </div>
   );

@@ -75,7 +75,7 @@ test('the landing hero mounts WebGL only when the visual budget allows it, and l
 
   // The page itself is complete either way.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Leads in\.\s*Quotes out\./);
-  await expect(page.getByRole('main').getByRole('link', { name: /^(Open live demo|Sign in)/ }).first()).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'Explore Demo', exact: true }).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
   expect(errors).toEqual([]);

@@ -22,6 +22,7 @@ import { CircleAlert, CircleCheck, KeyRound, LockKeyhole, Save, ShieldOff } from
 import { postJson } from '@/components/patterns/api-client';
 import { ConfirmDialog } from '@/components/patterns/ConfirmDialog';
 import { useCsrfToken } from '@/components/patterns/csrf';
+import { useFormReady } from '@/components/patterns/use-form-ready';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/cn';
 import { Input } from '@/components/ui/input';
@@ -64,6 +65,7 @@ function FieldMessage({ id, text }: { id: string; text: string }) {
 export function CredentialForm(props: CredentialFormProps) {
   const router = useRouter();
   const csrf = useCsrfToken();
+  const ready = useFormReady();
   const formId = useId();
   const [config, setConfig] = useState<Record<string, string>>(() => Object.fromEntries(props.config.map((c) => [c.key, c.value ?? ''])));
   const [secrets, setSecrets] = useState<Record<string, string>>(() => Object.fromEntries(props.credentials.map((c) => [c.field, ''])));
@@ -152,9 +154,9 @@ export function CredentialForm(props: CredentialFormProps) {
           </span>
         </p>
       ) : null}
-      <form id={formId} noValidate onSubmit={onSubmit} aria-label={`${props.label} credentials and settings`} className="flex flex-col gap-4">
+      <form method="post" id={formId} noValidate onSubmit={onSubmit} aria-label={`${props.label} credentials and settings`} className="flex flex-col gap-4">
         {props.config.length > 0 ? (
-          <fieldset className="flex flex-col gap-3">
+          <fieldset disabled={!ready} className="flex flex-col gap-3">
             <legend className="mb-1 text-sm font-medium text-fg-1">Settings</legend>
             {props.config.map((c) => {
               const id = `${formId}-config-${c.key}`;
@@ -188,7 +190,7 @@ export function CredentialForm(props: CredentialFormProps) {
             })}
           </fieldset>
         ) : null}
-        <fieldset className="flex flex-col gap-3">
+        <fieldset disabled={!ready} className="flex flex-col gap-3">
           <legend className="mb-1 text-sm font-medium text-fg-1">Credentials</legend>
           {props.credentials.map((c) => {
             const id = `${formId}-secret-${c.field}`;
@@ -273,7 +275,7 @@ export function CredentialForm(props: CredentialFormProps) {
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
+          <Button type="submit" disabled={!ready || pending} aria-busy={!ready || pending || undefined}>
             <Save aria-hidden="true" />
             {pending ? 'Saving...' : anySaved ? 'Save changes' : 'Save credentials'}
           </Button>
