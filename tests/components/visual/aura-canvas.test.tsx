@@ -124,13 +124,13 @@ describe('AuraVisual budget changes', () => {
 
   it('keeps the poster for good after a real context loss', async () => {
     const { container, rerender } = render(<AuraVisual preset="hero" />);
-    await waitFor(() => expect(container.querySelector('canvas')).not.toBeNull());
+    // The canvas can reach the DOM before the renderer's effect attaches the loss listener.
+    await waitFor(() => expect(r3f.canvases).toContain(container.querySelector('canvas')));
 
     act(() => {
       container.querySelector('canvas')!.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
     });
-    await settle();
-    expect(container.querySelector('canvas')).toBeNull();
+    await waitFor(() => expect(container.querySelector('canvas')).toBeNull());
     expect(poster(container).getAttribute('class')).toContain('animate-in');
 
     budget.value = 'off';
