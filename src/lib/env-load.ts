@@ -28,7 +28,8 @@ export function loadEnvFile(options: LoadEnvOptions = {}): LoadEnvResult {
 
   let text: string;
   try {
-    text = readFileSync(file, 'utf8');
+    // The deployment supplies this file at runtime. Never bundle local environment files.
+    text = readFileSync(/* turbopackIgnore: true */ file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { path: file, found: false, applied: [] };
     throw error;

@@ -201,7 +201,8 @@ export async function readLogo(ctx: AppCtx, deps: { storageDir: string }): Promi
   if (!rel) throw new NotFoundError({ code: 'LOGO_NOT_SET', userMessage: 'This workspace has no logo.' });
   let bytes: Buffer;
   try {
-    bytes = fs.readFileSync(absolute(deps.storageDir, rel));
+    // Uploaded logos live in runtime storage and cannot be traced at build time.
+    bytes = fs.readFileSync(/* turbopackIgnore: true */ absolute(deps.storageDir, rel));
   } catch (cause) {
     throw new LogoIntegrityError({ message: 'logo file is missing', cause });
   }

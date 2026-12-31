@@ -39,6 +39,18 @@ const HEADER = ['Timestamp', 'Full name', 'Phone number', 'Email address', 'What
 const FP = 'f'.repeat(64);
 
 describe('SheetsMappingEditor', () => {
+  it('keeps mapping options unique and reports duplicate sheet headers', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, {
+      tab: 'Leads', columns: ['Name', '', 'Phone', 'Name'], duplicates: ['Name'],
+      hasEventIdColumn: false, headerFingerprint: FP, activeVersion: 0, drift: null,
+    }));
+    wrap(<SheetsMappingEditor workspaceSlug="live-co" initial={null} activeVersion={0} gate={null} />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Load columns from the Sheet' })));
+    const options = within(screen.getByLabelText('Name')).getAllByRole('option');
+    expect(options.map((option) => option.getAttribute('value'))).toEqual(['', 'Name', 'Phone']);
+    expect(screen.getByText(/Two columns share a name: Name/)).toBeTruthy();
+  });
+
   it('loads columns, maps fields and consent, previews without writing, and confirms with the fingerprint', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { tab: 'Form Responses 1', columns: HEADER, duplicates: [], hasEventIdColumn: true, headerFingerprint: FP, activeVersion: 0, drift: null }));
     wrap(<SheetsMappingEditor workspaceSlug="live-co" initial={null} activeVersion={0} gate={null} />);
