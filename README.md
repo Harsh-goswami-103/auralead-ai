@@ -51,6 +51,9 @@ fixtures and have not been checked against the live services yet; see
 ## Quick start
 
 Requires Node.js 22.23.2 (`.nvmrc`) and npm 10.9.8.
+Activate that version before running `npm ci` so the native SQLite driver matches Node.
+If your terminal later switches to an unsupported version, `npm run dev` and `npm run worker`
+look for the pinned version on PATH. This only changes the runtime for those processes.
 
 ```bash
 npm ci

@@ -66,7 +66,8 @@ export function SheetsMappingEditor(props: { workspaceSlug: string; initial: She
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [message, setMessage] = useState<Notice>(null);
 
-  const columns = header?.columns ?? [...new Set([...Object.values(fields), submittedAt, consentColumn].filter((c) => c !== ''))];
+  // A sheet can have duplicate headers. Only offer each mapping value once.
+  const columns = [...new Set((header?.columns ?? [...Object.values(fields), submittedAt, consentColumn]).filter((c) => c !== ''))];
 
   function mapping(): SheetsMappingInput {
     const fieldMap = Object.fromEntries(Object.entries(fields).filter(([, c]) => c !== '')) as SheetsMappingInput['fieldMap'];
@@ -118,7 +119,7 @@ export function SheetsMappingEditor(props: { workspaceSlug: string; initial: She
   }
 
   const select = (id: string, label: string, value: string, onChange: (v: string) => void, none = 'Not mapped') => (
-    <div className="flex flex-col gap-1">
+    <div key={id} className="flex flex-col gap-1">
       <Label htmlFor={id} className="text-xs text-fg-2">
         {label}
       </Label>

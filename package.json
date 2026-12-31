@@ -8,8 +8,8 @@
   },
   "packageManager": "npm@10.9.8",
   "scripts": {
-    "dev": "next dev",
-    "worker": "tsx worker/index.ts",
+    "dev": "node scripts/dev.mjs web",
+    "worker": "node scripts/dev.mjs worker",
     "dev:all": "concurrently -n web,worker -c blue,magenta \"npm:dev\" \"npm:worker\"",
     "build": "prisma generate && next build && tsup --entry.worker worker/index.ts --entry.guest-server scripts/guest-server.ts --format esm --platform node --target node22 --out-dir dist --clean",
     "start": "next start",

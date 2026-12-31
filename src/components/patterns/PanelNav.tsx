@@ -14,7 +14,7 @@
  * Touch targets are at least 44px below 1024px. Tabs share the width equally (min-w-0) and long
  * labels wrap to two lines instead of crowding their neighbours.
  */
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'motion/react';
 import { ChevronRight, LogOut, Menu } from 'lucide-react';
@@ -23,6 +23,16 @@ import { cn } from '@/components/ui/cn';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { isActive, PANELS, primaryTabs, type PanelKey } from './panel-nav';
 import { useSignOut } from './UserMenu';
+
+function NavigationStatus({ label }: { label: string }) {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <span role="status" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-panel motion-safe:animate-pulse">
+      <span className="sr-only">Loading {label}</span>
+    </span>
+  );
+}
 
 export function SidebarNav({ panel }: { panel: PanelKey }) {
   const pathname = usePathname();
@@ -61,6 +71,7 @@ export function SidebarNav({ panel }: { panel: PanelKey }) {
                   )}
                 />
                 <span className="relative truncate">{item.label}</span>
+                <NavigationStatus label={item.label} />
               </Link>
             </li>
           );
@@ -114,6 +125,7 @@ export function BottomTabs({ panel }: { panel: PanelKey }) {
                   <Icon aria-hidden="true" className={cn('relative size-5', active ? 'text-panel' : 'text-fg-3')} />
                 </span>
                 <span className="line-clamp-2 max-w-full text-center break-words">{item.label}</span>
+                <NavigationStatus label={item.label} />
               </Link>
             </li>
           );
@@ -169,6 +181,7 @@ export function BottomTabs({ panel }: { panel: PanelKey }) {
                           <Icon className="size-4.5" />
                         </span>
                         <span className={cn('flex-1 truncate', active && 'font-medium')}>{item.label}</span>
+                        <NavigationStatus label={item.label} />
                         <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-fg-3 transition-transform duration-fast motion-safe:group-hover:translate-x-0.5" />
                       </Link>
                     </li>

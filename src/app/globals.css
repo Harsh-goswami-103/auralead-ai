@@ -15,10 +15,15 @@
  *   paper/ink-1/ink-2/rule/brand quote page and PDF
  * Glow (shadow-[0_0_*], drop-shadow) never lives here: it belongs to src/components/visual/**.
  */
-@import "tailwindcss";
+/* Keep generated clients, fixtures and build output out of Tailwind's scan. */
+@import "tailwindcss" source(none);
 @import "tw-animate-css";
 @import "../styles/tokens.css";
 @import "../styles/visual.css";
+@source "./";
+@source "../components";
+@source "../lib";
+@source "../../content";
 
 /* Panels are dark only; html carries class="dark". The ui primitives use no dark: variants. */
 @custom-variant dark (&:where(.dark, .dark *));
